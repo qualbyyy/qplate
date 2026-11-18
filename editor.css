@@ -1307,3 +1307,84 @@ body.no-motion .ed-glass-notice .ed-btn-main {
     flex: 1 1 100%;
   }
 }
+
+
+/* ------------------------------------------------------------
+   Material 3 / Material Design для конструктора
+   ------------------------------------------------------------ */
+body[data-style="material"] .app-editor {
+  background: transparent;
+}
+
+body[data-style="material"] .ed-top {
+  background: color-mix(in srgb, var(--surface-soft) 78%, var(--accent) 22%);
+  border-bottom-color: transparent;
+}
+
+body[data-style="material"] .ed-nav {
+  background: color-mix(in srgb, var(--surface-inset) 82%, var(--accent) 18%);
+  border-right-color: transparent;
+}
+
+body[data-style="material"] .ed-tab,
+body[data-style="material"] .ed-btn,
+body[data-style="material"] .ed-btn-main,
+body[data-style="material"] .ed-btn-save {
+  border-radius: 999px;
+}
+
+body[data-style="material"] .ed-tab:hover,
+body[data-style="material"] .ed-tab.active {
+  background: color-mix(in srgb, var(--sand-accent) 18%, var(--surface-mute) 82%);
+  color: var(--text);
+}
+
+body[data-style="material"] .ed-card {
+  border: 0;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--surface-soft) 84%, var(--accent) 16%);
+  box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.1);
+}
+
+body[data-style="material"] .ed-btn,
+body[data-style="material"] .ed-btn-main,
+body[data-style="material"] .ed-btn-save {
+  border: 0;
+  background: color-mix(in srgb, var(--surface-mute) 78%, var(--accent) 22%);
+  color: var(--text);
+  min-height: 40px;
+  padding-inline: 16px;
+}
+
+body[data-style="material"] .ed-btn:hover,
+body[data-style="material"] .ed-btn:focus-visible,
+body[data-style="material"] .ed-btn-save:hover,
+body[data-style="material"] .ed-btn-save:focus-visible {
+  background: color-mix(in srgb, var(--sand-accent) 24%, var(--surface-mute) 76%);
+  outline: 2px solid color-mix(in srgb, var(--sand-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+body[data-style="material"] .ed-btn-main {
+  background: var(--sand-accent);
+  color: var(--on-accent);
+}
+
+body[data-style="material"] .ed-field input,
+body[data-style="material"] .ed-select,
+body[data-style="material"] .ed-textarea,
+body[data-style="material"] .ed-code {
+  border: 0;
+  border-bottom: 2px solid var(--border-dark);
+  border-radius: 8px 8px 4px 4px;
+  background: color-mix(in srgb, var(--surface-inset) 88%, var(--accent) 12%);
+  color: var(--text);
+}
+
+body[data-style="material"] .ed-field input:focus,
+body[data-style="material"] .ed-select:focus,
+body[data-style="material"] .ed-textarea:focus {
+  border-bottom-color: var(--sand-accent);
+  outline: none;
+  box-shadow: 0 2px 0 var(--sand-accent);
+}
