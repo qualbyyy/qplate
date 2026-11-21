@@ -2152,7 +2152,7 @@
     app.appendChild(reset);
 
     const watermark = make("div", "settings-watermark");
-    watermark.innerHTML = 'конструктор разработан <a href="https://qualbyy.github.io" target="_blank" rel="noopener">qualbyy</a> · сборка 2026.11.18.1';
+    watermark.innerHTML = 'конструктор разработан <a href="https://qualbyyy.github.io" target="_blank" rel="noopener">qualbyy</a> · сборка 2026.11.18.1';
     app.appendChild(watermark);
 
     body.appendChild(app);

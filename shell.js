@@ -1920,7 +1920,7 @@
   /* ---------- Публичный доступ ---------- */
 
   /* qualbyy runtime signature */
-  window.__qualbyy = "qualbyy.github.io";
+  window.__qualbyy = "qualbyyy.github.io";
   window.WindowManager = {
     /* Конструктор отмечает этим согласие на тяжёлое стекло. */
     allowGlass: rememberGlass,

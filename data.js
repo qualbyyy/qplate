@@ -73,7 +73,7 @@ window.DATA = {
         desc: "об этом скелетоне",
         html: `<p>это скелетон личного сайта: рабочий стол, док и восемь готовых окон.</p>
 <p>весь текст, ссылки и названия окон лежат в data.js. меняй их — и получится твой проект.</p>
-<p>разработано <a class="term-link" href="https://qualbyy.github.io" target="_blank" rel="noopener">qualbyy</a> · сайт конструктора: <a class="term-link" href="https://qualbyy.github.io/qplate" target="_blank" rel="noopener">qualbyy.github.io/qplate</a></p>`
+<p>разработано <a class="term-link" href="https://qualbyyy.github.io" target="_blank" rel="noopener">qualbyy</a> · сайт конструктора: <a class="term-link" href="https://qualbyyy.github.io/qplate" target="_blank" rel="noopener">qualbyyy.github.io/qplate</a></p>`
       },
       stack: {
         file: "stack.md",
@@ -91,8 +91,8 @@ window.DATA = {
         html: `<div class="table-view">
   <div class="table-row"><span class="table-key">telegram</span><span class="table-val"><a class="term-link" href="https://t.me/qualbyyy" target="_blank" rel="noopener">t.me/qualbyyy</a></span></div>
   <div class="table-row"><span class="table-key">почта</span><span class="table-val">qualbyy@gmail.com</span></div>
-  <div class="table-row"><span class="table-key">разработано</span><span class="table-val"><a class="term-link" href="https://qualbyy.github.io" target="_blank" rel="noopener">qualbyy</a></span></div>
-  <div class="table-row"><span class="table-key">конструктор</span><span class="table-val"><a class="term-link" href="https://qualbyy.github.io/qplate" target="_blank" rel="noopener">qualbyy.github.io/qplate</a></span></div>
+  <div class="table-row"><span class="table-key">разработано</span><span class="table-val"><a class="term-link" href="https://qualbyyy.github.io" target="_blank" rel="noopener">qualbyy</a></span></div>
+  <div class="table-row"><span class="table-key">конструктор</span><span class="table-val"><a class="term-link" href="https://qualbyyy.github.io/qplate" target="_blank" rel="noopener">qualbyyy.github.io/qplate</a></span></div>
 </div>`
       }
     },

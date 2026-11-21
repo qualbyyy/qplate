@@ -26,4 +26,4 @@ fi
 
 git commit -m "$MSG"
 git push origin main
-echo "готово: https://qualbyy.github.io/qplate/ (обновится через минуту)"
+echo "готово: https://qualbyyy.github.io/qplate/ (обновится через минуту)"

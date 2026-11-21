@@ -2,8 +2,8 @@
 
 Личный сайт в виде рабочего стола с доком и окнами. Без сборки и внешних библиотек: несколько файлов логики и стилей, один файл с контентом. Внутри есть конструктор, который собирает готовый сайт в папку или архивом.
 
-Готовый пример: https://qualbyy.github.io/qplate/ — исходник: https://github.com/qualbyy/qplate
-Автор скелетона: https://qualbyy.github.io
+Готовый пример: https://qualbyyy.github.io/qplate/ — исходник: https://github.com/qualbyyy/qplate
+Автор скелетона: https://qualbyyy.github.io
 
 Открой `index.html` двойным кликом или запусти рядом любой статический сервер.
 
@@ -167,7 +167,7 @@ return {
 На компьютере:
 
 ```
-git clone https://github.com/qualbyy/qplate.git
+git clone https://github.com/qualbyyy/qplate.git
 cd qplate
 python3 -m http.server 6767
 ```
