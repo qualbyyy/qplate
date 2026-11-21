@@ -1051,10 +1051,21 @@
     const text = String(raw || "").trim();
     if (!text) return null;
     try {
-      const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+      const parser = new DOMParser();
+      let doc = parser.parseFromString(text, "image/svg+xml");
       if (doc.querySelector("parsererror")) return null;
-      const root = doc.documentElement;
+      let root = doc.documentElement;
       if (!root || root.localName.toLowerCase() !== "svg") return null;
+
+      // Без xmlns XML-парсер создаёт узлы с namespaceURI === null,
+      // и браузер не рисует такой <svg> после document.importNode.
+      if (root.namespaceURI !== "http://www.w3.org/2000/svg") {
+        root.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+        doc = parser.parseFromString(new XMLSerializer().serializeToString(root), "image/svg+xml");
+        if (doc.querySelector("parsererror")) return null;
+        root = doc.documentElement;
+        if (!root || root.localName.toLowerCase() !== "svg") return null;
+      }
 
       const blocked = { script: 1, foreignobject: 1, iframe: 1, object: 1, embed: 1, style: 1 };
       const nodes = [root].concat(Array.from(root.querySelectorAll("*")));
