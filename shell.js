@@ -39,8 +39,10 @@
   let themeDefault = "";
   const themeState = { accent: "", color: "" };
 
+  let shellReady = false;
   const isMobile = () => window.innerWidth <= 768;
-  const motionOff = () => document.body.classList.contains("no-motion");
+  const motionOff = () => document.body.classList.contains("no-motion")
+    || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   /* ---------- Звуки интерфейса (Web Audio API) ---------- */
   let audioCtx = null;
@@ -50,16 +52,16 @@
       audioCtx = new AudioCtx();
     }
     if (audioCtx && audioCtx.state === "suspended") {
-      audioCtx.resume();
+      audioCtx.resume().catch(function () {});
     }
     return audioCtx;
   }
 
   function playSound(type) {
-    if (!settingsState.sounds) return;
+    if (!shellReady || !settingsState.sounds) return;
     try {
       const ctx = getAudioCtx();
-      if (!ctx) return;
+      if (!ctx || ctx.state !== "running") return;
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -112,13 +114,6 @@
           osc.start(now);
           osc.stop(now + 0.12);
         }
-      } else if (type === "click") {
-        osc.type = style === "win98" ? "square" : "sine";
-        osc.frequency.setValueAtTime(style === "win98" ? 800 : 700, now);
-        gain.gain.setValueAtTime(0.04, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
-        osc.start(now);
-        osc.stop(now + 0.035);
       }
     } catch (e) {
       /* Web Audio может быть заблокирован политикой браузера до первого клика */
@@ -159,7 +154,55 @@
       /* localStorage может быть запрещён — работаем без сохранения */
     }
 
+    enforceSettingLocks(result);
     return result;
+  }
+
+  function enforceSettingLocks(obj) {
+    if (!obj) return;
+    (DATA.settings || []).forEach(function (item) {
+      if (!item || !Array.isArray(item.locked) || !item.locked.length) return;
+      const cur = String(obj[item.id]);
+      if (item.locked.indexOf(cur) < 0) return;
+
+      let fallback;
+      if (item.value !== undefined && item.locked.indexOf(String(item.value)) < 0) {
+        fallback = item.value;
+      } else {
+        const opts = Array.isArray(item.options) ? item.options : [];
+        for (let i = 0; i < opts.length; i++) {
+          if (opts[i] && item.locked.indexOf(String(opts[i][0])) < 0) {
+            fallback = opts[i][0];
+            break;
+          }
+        }
+        if (fallback === undefined && item.type === "wallpaper" && item.locked.indexOf("custom") < 0) {
+          fallback = "custom";
+        }
+      }
+      if (fallback !== undefined) obj[item.id] = fallback;
+    });
+  }
+
+  function enforceThemeLock() {
+    const theme = DATA.theme || {};
+    const locked = Array.isArray(theme.locked) ? theme.locked : [];
+    const presets = Array.isArray(theme.presets) ? theme.presets : [];
+    const isCustom = !themeState.accent;
+    if ((isCustom && theme.lockedCustom) || (!isCustom && locked.indexOf(themeState.accent) >= 0)) {
+      let fallback = null;
+      if (theme.accent && locked.indexOf(theme.accent) < 0) {
+        fallback = theme.accent;
+      } else {
+        for (let i = 0; i < presets.length; i++) {
+          if (presets[i] && presets[i].id && locked.indexOf(presets[i].id) < 0) {
+            fallback = presets[i].id;
+            break;
+          }
+        }
+      }
+      if (fallback) themeColor(fallback);
+    }
   }
 
   function clampNumber(item, value) {
@@ -220,7 +263,7 @@
 
     const open = [];
     windows.forEach(function (win, id) {
-      if (state[id]) open.push(win);
+      if (state[id] && !win.classList.contains("is-maximized")) open.push(win);
     });
     if (!open.length) return;
 
@@ -348,6 +391,7 @@
     const rgb = hexToRgb(themeState.color);
     const root = document.documentElement.style;
     const dark = isDark();
+    const isWhite = rgb.r >= 245 && rgb.g >= 245 && rgb.b >= 245;
     const max = Math.max(rgb.r, rgb.g, rgb.b);
     const min = Math.min(rgb.r, rgb.g, rgb.b);
     const delta = max - min;
@@ -359,41 +403,76 @@
     }
     root.setProperty("--accent-hue", String(accentHue));
 
-    root.setProperty("--accent", themeState.color);
-    root.setProperty("--accent-deep", tint(rgb, 0.2));
-    root.setProperty("--sand-accent", themeState.color);
-    root.setProperty("--accent-rgb", rgb.r + ", " + rgb.g + ", " + rgb.b);
-    root.setProperty("--accent-dark", shade(rgb, 0.32));
-    root.setProperty("--on-accent", onAccent(rgb));
+    if (isWhite && !dark) {
+      root.setProperty("--accent", "#4a4742");
+      root.setProperty("--accent-deep", "#68645d");
+      root.setProperty("--sand-accent", "#4a4742");
+      root.setProperty("--accent-rgb", "74, 71, 66");
+      root.setProperty("--accent-dark", "#2e2b27");
+      root.setProperty("--on-accent", "#ffffff");
+    } else if (isWhite && dark) {
+      root.setProperty("--accent", "#e8e8e4");
+      root.setProperty("--accent-deep", "#f4f4f0");
+      root.setProperty("--sand-accent", "#e8e8e4");
+      root.setProperty("--accent-rgb", "232, 232, 228");
+      root.setProperty("--accent-dark", "#b2b2aa");
+      root.setProperty("--on-accent", "#141413");
+    } else {
+      root.setProperty("--accent", themeState.color);
+      root.setProperty("--accent-deep", tint(rgb, 0.2));
+      root.setProperty("--sand-accent", themeState.color);
+      root.setProperty("--accent-rgb", rgb.r + ", " + rgb.g + ", " + rgb.b);
+      root.setProperty("--accent-dark", shade(rgb, 0.32));
+      root.setProperty("--on-accent", onAccent(rgb));
+    }
     root.setProperty("--photo-overlay", shadeAlpha(rgb, 0.55, 0.82));
 
     if (dark) {
-      root.setProperty("--bg", shade(rgb, 0.84));
-      root.setProperty("--term-bg", shade(rgb, 0.9));
-      root.setProperty("--header-bg", shade(rgb, 0.74));
-      root.setProperty("--border", shade(rgb, 0.62));
-      root.setProperty("--border-dark", shade(rgb, 0.48));
-      root.setProperty("--text", tint(rgb, 0.88));
-      root.setProperty("--text-dim", tint(rgb, 0.62));
-      root.setProperty("--ink", tint(rgb, 0.9));
-      root.setProperty("--sand-dark", tint(rgb, 0.42));
-      root.setProperty("--sand-badge", shade(rgb, 0.7));
-      root.setProperty("--prompt-user", tint(rgb, 0.5));
-      root.setProperty("--prompt-path", tint(rgb, 0.62));
-      root.setProperty("--dock-bg", shadeAlpha(rgb, 0.68, 0.9));
-      root.setProperty("--dock-hover-bg", shade(rgb, 0.86));
-      root.setProperty("--surface-soft", shade(rgb, 0.78));
-      root.setProperty("--surface-inset", shade(rgb, 0.82));
-      root.setProperty("--surface-deep", shade(rgb, 0.72));
-      root.setProperty("--surface-mute", shade(rgb, 0.68));
-      root.setProperty("--surface-paper", shade(rgb, 0.76));
-      root.setProperty("--hover-strong", shade(rgb, 0.6));
+      if (isWhite) {
+        root.setProperty("--bg", "#141413");
+        root.setProperty("--term-bg", "#191918");
+        root.setProperty("--header-bg", "#232321");
+        root.setProperty("--border", "#3a3a36");
+        root.setProperty("--border-dark", "#54544e");
+        root.setProperty("--text", "#f0f0ec");
+        root.setProperty("--text-dim", "#b2b2aa");
+        root.setProperty("--ink", "#f5f5f2");
+        root.setProperty("--sand-dark", "#d4d4cc");
+        root.setProperty("--sand-badge", "#2b2b28");
+        root.setProperty("--prompt-user", "#d8d8d0");
+        root.setProperty("--prompt-path", "#a8a8a0");
+        root.setProperty("--dock-bg", "rgba(34, 34, 32, 0.9)");
+        root.setProperty("--dock-hover-bg", "#2a2a27");
+        root.setProperty("--surface-soft", "#20201e");
+        root.setProperty("--surface-inset", "#1c1c1a");
+        root.setProperty("--surface-deep", "#262624");
+        root.setProperty("--surface-mute", "#2d2d2a");
+        root.setProperty("--surface-paper", "#222220");
+        root.setProperty("--hover-strong", "#363632");
+      } else {
+        root.setProperty("--bg", shade(rgb, 0.84));
+        root.setProperty("--term-bg", shade(rgb, 0.9));
+        root.setProperty("--header-bg", shade(rgb, 0.74));
+        root.setProperty("--border", shade(rgb, 0.62));
+        root.setProperty("--border-dark", shade(rgb, 0.48));
+        root.setProperty("--text", tint(rgb, 0.88));
+        root.setProperty("--text-dim", tint(rgb, 0.62));
+        root.setProperty("--ink", tint(rgb, 0.9));
+        root.setProperty("--sand-dark", tint(rgb, 0.42));
+        root.setProperty("--sand-badge", shade(rgb, 0.7));
+        root.setProperty("--prompt-user", tint(rgb, 0.5));
+        root.setProperty("--prompt-path", tint(rgb, 0.62));
+        root.setProperty("--dock-bg", shadeAlpha(rgb, 0.68, 0.9));
+        root.setProperty("--dock-hover-bg", shade(rgb, 0.86));
+        root.setProperty("--surface-soft", shade(rgb, 0.78));
+        root.setProperty("--surface-inset", shade(rgb, 0.82));
+        root.setProperty("--surface-deep", shade(rgb, 0.72));
+        root.setProperty("--surface-mute", shade(rgb, 0.68));
+        root.setProperty("--surface-paper", shade(rgb, 0.76));
+        root.setProperty("--hover-strong", shade(rgb, 0.6));
+      }
+      root.setProperty("--on-sand-dark", "#141210");
     } else {
-      /* Для чисто белого/ахроматического пресета подмешиваем нейтральный песочно-серый тон,
-         чтобы в светлой теме не схлопывались границы и фоны окон */
-      const isWhite = rgb.r >= 245 && rgb.g >= 245 && rgb.b >= 245;
-      const baseRgb = isWhite ? { r: 110, g: 104, b: 96 } : rgb;
-
       root.setProperty("--bg", isWhite ? "#f3f3f0" : tint(rgb, 0.93));
       root.setProperty("--term-bg", isWhite ? "#fcfcfb" : tint(rgb, 0.965));
       root.setProperty("--header-bg", isWhite ? "#eaeae6" : tint(rgb, 0.87));
@@ -404,8 +483,8 @@
       root.setProperty("--ink", "#141210");
       root.setProperty("--sand-dark", isWhite ? "#2e2b27" : shade(rgb, 0.2));
       root.setProperty("--sand-badge", isWhite ? "#e6e6e0" : tint(rgb, 0.88));
-      root.setProperty("--prompt-user", isWhite ? "#4f6b62" : tint(rgb, 0.38));
-      root.setProperty("--prompt-path", isWhite ? "#6e6e67" : tint(rgb, 0.55));
+      root.setProperty("--prompt-user", isWhite ? "#4a4742" : shade(rgb, 0.25));
+      root.setProperty("--prompt-path", isWhite ? "#524f49" : shade(rgb, 0.18));
       root.setProperty("--dock-bg", isWhite ? "rgba(235, 235, 230, 0.88)" : tintAlpha(rgb, 0.87, 0.88));
       root.setProperty("--dock-hover-bg", isWhite ? "#ffffff" : tint(rgb, 0.985));
       root.setProperty("--surface-soft", isWhite ? "#f6f6f3" : tint(rgb, 0.96));
@@ -414,6 +493,7 @@
       root.setProperty("--surface-mute", isWhite ? "#e3e3dc" : tint(rgb, 0.9));
       root.setProperty("--surface-paper", isWhite ? "#ffffff" : tint(rgb, 0.985));
       root.setProperty("--hover-strong", isWhite ? "#ddddd6" : tint(rgb, 0.865));
+      root.setProperty("--on-sand-dark", "#ffffff");
     }
 
     document.body.classList.toggle("theme-dark", dark);
@@ -461,10 +541,12 @@
       }
       themeState.accent = preset ? preset.id : "";
       themeState.color = preset ? preset.color : color;
+      enforceThemeLock();
       return;
     }
 
     themeColor(theme.accent);
+    enforceThemeLock();
   }
 
   /* ---------- Обои ---------- */
@@ -479,9 +561,13 @@
       image = "";
     }
 
+    const safe = /^(?:data:image\/|https?:\/\/|\/|\.\/|[a-z0-9_\-./]+$)/i.test(image)
+      ? image.replace(/["\\\r\n]/g, "")
+      : "";
+
     document.body.dataset.wallpaper = wall;
-    document.documentElement.style.setProperty("--wallpaper-image", image ? "url(" + image + ")" : "none");
-    document.body.classList.toggle("has-wallpaper", wall === "custom" && !!image);
+    document.documentElement.style.setProperty("--wallpaper-image", safe ? 'url("' + safe + '")' : "none");
+    document.body.classList.toggle("has-wallpaper", wall === "custom" && !!safe);
   }
 
   /* ---------- Часы ---------- */
@@ -520,11 +606,16 @@
     }
 
     const saved = loadClockPos() || { left: 18, top: 14 };
-    clock.style.left = saved.left + "px";
-    clock.style.top = saved.top + "px";
+    const maxLeft = Math.max(4, window.innerWidth - (clock.offsetWidth || 80) - 4);
+    const maxTop = Math.max(4, window.innerHeight - (clock.offsetHeight || 40) - 4);
+    const left = Math.min(maxLeft, Math.max(4, Number(saved.left) || 18));
+    const top = Math.min(maxTop, Math.max(4, Number(saved.top) || 14));
+    clock.style.left = Math.round(left) + "px";
+    clock.style.top = Math.round(top) + "px";
   }
 
   function startClockDrag(e) {
+    if (e.button !== 0) return;
     if (settingsState.clockpos !== "custom") return;
 
     const clock = e.currentTarget;
@@ -547,6 +638,8 @@
     function up() {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("blur", up);
 
       try {
         localStorage.setItem(clockPosKey, JSON.stringify({
@@ -560,6 +653,8 @@
 
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("blur", up);
   }
 
   function buildClock() {
@@ -591,7 +686,8 @@
 
   function loadPositions() {
     try {
-      return JSON.parse(localStorage.getItem(positionKey) || "{}") || {};
+      const parsed = JSON.parse(localStorage.getItem(positionKey) || "{}");
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     } catch (err) {
       return {};
     }
@@ -666,18 +762,18 @@
     const win = windows.get(id);
     if (!saved || !win) return false;
 
+    if (saved.width && saved.height) {
+      win.style.width = Math.max(280, saved.width) + "px";
+      win.style.height = Math.max(180, saved.height) + "px";
+      win.dataset.sized = "1";
+    }
+
     const ins = dockInsets();
     const maxLeft = Math.max(ins.left, window.innerWidth - win.offsetWidth - ins.right);
     const maxTop = Math.max(ins.top, window.innerHeight - win.offsetHeight - ins.bottom);
 
     win.style.left = Math.min(Math.max(ins.left, saved.left || ins.left), maxLeft) + "px";
     win.style.top = Math.min(Math.max(ins.top, saved.top || ins.top), maxTop) + "px";
-
-    if (saved.width && saved.height) {
-      win.style.width = Math.max(280, saved.width) + "px";
-      win.style.height = Math.max(180, saved.height) + "px";
-      win.dataset.sized = "1";
-    }
 
     win.dataset.positioned = "1";
     return true;
@@ -707,6 +803,7 @@
       document.body.classList.toggle("clock-size-" + size, (settingsState.clocksize || "m") === size);
     });
 
+    if (settingsState.tooltips === false || settingsState.dock === false) hideDockTip();
     applyClockPos();
     applyWallpaper();
     layoutHypr();
@@ -755,7 +852,7 @@
 
     if (id === "theme") applyTheme();
     if (id === "positions" && settingsState.positions === false) clearPositions();
-    if ((id === "dockmode" || id === "docksize" || id === "dockplace") && windows.size) clampOpenWindows();
+    if ((id === "dock" || id === "dockmode" || id === "docksize" || id === "dockplace") && windows.size) clampOpenWindows();
     if (id === "style" && windows.has("settings")) window.WindowManager.refresh("settings");
   }
 
@@ -780,6 +877,10 @@
       if (cfg.height) win.style.height = cfg.height + "px";
       else win.style.removeProperty("height");
     }
+
+    const prev = lifecycles.get(cfg.id);
+    if (prev && typeof prev.onDestroy === "function") prev.onDestroy();
+    lifecycles.delete(cfg.id);
 
     const body = win.querySelector(".window-body");
     body.innerHTML = "";
@@ -810,12 +911,9 @@
     win.setAttribute("aria-label", cfg.title);
     win.style.width = (cfg.width || 620) + "px";
 
-    const wasOpen = restoredOpen ? restoredOpen.indexOf(cfg.id) >= 0 : cfg.open;
-
-    if (!wasOpen) {
-      win.classList.add("is-minimized");
-      win.setAttribute("aria-hidden", "true");
-    }
+    win.classList.add("is-minimized");
+    win.setAttribute("aria-hidden", "true");
+    win.inert = true;
 
     win.innerHTML = [
       '<header class="window-header">',
@@ -877,6 +975,10 @@
       focusWindow(cfg.id);
     });
 
+    win.addEventListener("focusin", function () {
+      if (state[cfg.id]) focusWindow(cfg.id);
+    });
+
     win.addEventListener("pointermove", function (e) {
       if (document.body.dataset.style !== "glass" || document.body.classList.contains("no-glare")) return;
       const rect = win.getBoundingClientRect();
@@ -905,6 +1007,7 @@
     if (!dockTip) {
       dockTip = document.createElement("div");
       dockTip.className = "dock-tooltip-float";
+      dockTip.setAttribute("aria-hidden", "true");
       document.body.appendChild(dockTip);
     }
 
@@ -943,6 +1046,59 @@
     if (dockTip) dockTip.classList.remove("show");
   }
 
+  /* Безопасный разбор SVG-иконок без script, foreignObject, on* и javascript:. */
+  function sanitizeSvgDoc(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return null;
+    try {
+      const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+      if (doc.querySelector("parsererror")) return null;
+      const root = doc.documentElement;
+      if (!root || root.localName.toLowerCase() !== "svg") return null;
+
+      const blocked = { script: 1, foreignobject: 1, iframe: 1, object: 1, embed: 1, style: 1 };
+      const nodes = [root].concat(Array.from(root.querySelectorAll("*")));
+      nodes.forEach(function (node) {
+        if (!node.parentNode && node !== root) return;
+        if (node !== root && blocked[node.localName.toLowerCase()]) {
+          node.remove();
+          return;
+        }
+        Array.from(node.attributes).forEach(function (attr) {
+          const name = attr.name.toLowerCase();
+          if (name.indexOf("on") === 0) {
+            node.removeAttribute(attr.name);
+            return;
+          }
+          if (name === "href" || name === "xlink:href") {
+            const val = String(attr.value || "").trim();
+            const ok = /^(#|data:image\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+)$/i.test(val);
+            if (!ok) node.removeAttribute(attr.name);
+          }
+        });
+      });
+
+      return root;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function sanitizeSvgElement(raw) {
+    const root = sanitizeSvgDoc(raw);
+    return root ? document.importNode(root, true) : null;
+  }
+
+  function sanitizeSvg(raw) {
+    const root = sanitizeSvgDoc(raw);
+    if (!root) return "";
+    try {
+      return new XMLSerializer().serializeToString(root);
+    } catch (err) {
+      return "";
+    }
+  }
+
   function createDockButton(cfg) {
     const old = dockButtons.get(cfg.id);
     if (old) old.remove();
@@ -960,7 +1116,9 @@
     ].join("");
 
     const icon = btn.querySelector(".dock-app-icon");
-    icon.innerHTML = (DATA.icons || {})[cfg.iconKey] || "";
+    icon.textContent = "";
+    const svgNode = sanitizeSvgElement((DATA.icons || {})[cfg.iconKey]);
+    if (svgNode) icon.appendChild(svgNode);
 
     btn.addEventListener("pointerenter", function () { showDockTip(btn); });
     btn.addEventListener("focus", function () { showDockTip(btn); });
@@ -981,32 +1139,37 @@
     dockButtons.set(cfg.id, btn);
   }
 
-  function buildDock() {
-    Array.from(dockButtons.values()).forEach(function (btn) {
-      btn.remove();
-    });
-    dockButtons.clear();
-
+  function dockOrderedWindows() {
     const apps = [];
     let editorCfg = null;
-    DATA.windows.forEach(function (cfg) {
+    (DATA.windows || []).forEach(function (cfg) {
+      if (!cfg) return;
       if (cfg.type === "editor") editorCfg = cfg;
       else apps.push(cfg);
     });
+    if (editorCfg) apps.push(editorCfg);
+    return apps;
+  }
 
-    apps.forEach(createDockButton);
+  function buildDock() {
+    dock.textContent = "";
+    dockButtons.clear();
+    hideDockTip();
 
-    /* Конструктор всегда последний в доке: снизу в вертикальном,
-       справа в горизонтальном. Разделитель существует только пока
-       на сайте есть окно конструктора, поэтому в экспорте его нет. */
-    if (editorCfg) {
-      const sep = document.createElement("div");
-      sep.className = "dock-separator";
-      sep.id = "dock-editor-separator";
-      sep.setAttribute("aria-hidden", "true");
-      dock.appendChild(sep);
-      createDockButton(editorCfg);
-    }
+    const ordered = dockOrderedWindows();
+    ordered.forEach(function (cfg) {
+      /* Конструктор всегда последний в доке: снизу в вертикальном,
+         справа в горизонтальном. Разделитель существует только пока
+         на сайте есть окно конструктора, поэтому в экспорте его нет. */
+      if (cfg.type === "editor") {
+        const sep = document.createElement("div");
+        sep.className = "dock-separator";
+        sep.id = "dock-editor-separator";
+        sep.setAttribute("aria-hidden", "true");
+        dock.appendChild(sep);
+      }
+      createDockButton(cfg);
+    });
   }
 
   function removeWindow(id) {
@@ -1014,18 +1177,24 @@
     const btn = dockButtons.get(id);
     const life = lifecycles.get(id);
 
+    if (dragState && dragState.win === win) endDrag();
     if (life && typeof life.onDestroy === "function") life.onDestroy();
 
     clearTimeout(closeTimers.get(id));
     closeTimers.delete(id);
+    maxSaved.delete(id);
     lifecycles.delete(id);
     windows.delete(id);
     configs.delete(id);
     dockButtons.delete(id);
     delete state[id];
+    clearFocusFrom(id);
 
     if (win) win.remove();
     if (btn) btn.remove();
+
+    saveOpenState();
+    layoutHypr();
 
     const all = loadPositions();
     if (all[id]) {
@@ -1077,6 +1246,8 @@
       themeDefault = nextDefault;
     }
 
+    enforceSettingLocks(settingsState);
+    enforceThemeLock();
     applySettings();
     applyTheme();
     saveSettings();
@@ -1091,16 +1262,24 @@
       if (!wanted[id]) removeWindow(id);
     });
 
+    const added = [];
     DATA.windows.forEach(function (cfg) {
       if (windows.has(cfg.id)) {
         configs.set(cfg.id, cfg);
         paintWindow(cfg);
       } else {
         buildWindow(cfg);
+        added.push(cfg);
       }
     });
 
     buildDock();
+
+    added.forEach(function (cfg) {
+      if ((isKiosk() && cfg.pinned === true) || (!isKiosk() && cfg.open === true)) {
+        openWindow(cfg.id);
+      }
+    });
 
     document.body.classList.toggle("is-kiosk", isKiosk());
     buildHotkeyHints();
@@ -1140,9 +1319,10 @@
       }, 350);
     }
     win.removeAttribute("aria-hidden");
+    win.inert = false;
     updateDock(id, true);
 
-    if (!win.dataset.positioned) {
+    if (!isMobile() && !win.dataset.positioned) {
       if (!restorePosition(id)) positionNew(id);
       win.dataset.positioned = "1";
     }
@@ -1168,6 +1348,7 @@
     win.classList.remove("is-closing");
     win.classList.add("is-minimized");
     win.setAttribute("aria-hidden", "true");
+    win.inert = true;
     updateDock(id, false);
     clearFocusFrom(id);
     saveOpenState();
@@ -1198,6 +1379,7 @@
     playSound("close");
     win.classList.remove("is-minimized");
     win.classList.add("is-closing");
+    win.inert = true;
 
     const lifecycle = lifecycles.get(id);
     if (lifecycle && typeof lifecycle.onHide === "function") lifecycle.onHide();
@@ -1269,6 +1451,17 @@
     if (!win) return;
     if (lastFocused === id && win.classList.contains("is-focused")) return;
 
+    if (highestZ >= 680) {
+      const ordered = Array.from(windows.values()).sort(function (a, b) {
+        return (parseInt(a.style.zIndex, 10) || 10) - (parseInt(b.style.zIndex, 10) || 10);
+      });
+      highestZ = 10;
+      ordered.forEach(function (item) {
+        highestZ += 2;
+        item.style.zIndex = String(highestZ);
+      });
+    }
+
     highestZ += 2;
     win.style.zIndex = String(highestZ);
 
@@ -1301,6 +1494,7 @@
   const MIN_HEIGHT = 200;
 
   function startResize(e, id, dir) {
+    if (e.button !== 0) return;
     if (hyprOn()) return;
     if (isMobile()) return;
 
@@ -1320,30 +1514,37 @@
     function move(ev) {
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
+      const ins = dockInsets();
+      const rightEdge = startLeft + startWidth;
+      const bottomEdge = startTop + startHeight;
 
       let left = startLeft;
       let top = startTop;
       let width = startWidth;
       let height = startHeight;
 
-      if (dir.indexOf("e") >= 0) width = Math.max(MIN_WIDTH, startWidth + dx);
-      if (dir.indexOf("s") >= 0) height = Math.max(MIN_HEIGHT, startHeight + dy);
+      if (dir.indexOf("e") >= 0) {
+        const maxWidth = Math.max(MIN_WIDTH, window.innerWidth - ins.right - left);
+        width = Math.min(maxWidth, Math.max(MIN_WIDTH, startWidth + dx));
+      }
+      if (dir.indexOf("s") >= 0) {
+        const maxHeight = Math.max(MIN_HEIGHT, window.innerHeight - ins.bottom - top);
+        height = Math.min(maxHeight, Math.max(MIN_HEIGHT, startHeight + dy));
+      }
 
       if (dir.indexOf("w") >= 0) {
-        width = Math.max(MIN_WIDTH, startWidth - dx);
-        left = startLeft + (startWidth - width);
+        const maxLeft = rightEdge - MIN_WIDTH;
+        const minLeft = Math.min(ins.left, maxLeft);
+        left = Math.max(minLeft, Math.min(maxLeft, startLeft + dx));
+        width = Math.max(MIN_WIDTH, rightEdge - left);
       }
 
       if (dir.indexOf("n") >= 0) {
-        height = Math.max(MIN_HEIGHT, startHeight - dy);
-        top = startTop + (startHeight - height);
+        const maxTop = bottomEdge - MIN_HEIGHT;
+        const minTop = Math.min(ins.top, maxTop);
+        top = Math.max(minTop, Math.min(maxTop, startTop + dy));
+        height = Math.max(MIN_HEIGHT, bottomEdge - top);
       }
-
-      const ins = dockInsets();
-      const bottomLimit = window.innerHeight - ins.bottom;
-      const rightLimit = window.innerWidth - ins.right;
-      if (top + height > bottomLimit) height = Math.max(MIN_HEIGHT, bottomLimit - top);
-      if (left + width > rightLimit) width = Math.max(MIN_WIDTH, rightLimit - left);
 
       win.style.left = Math.round(left) + "px";
       win.style.top = Math.round(top) + "px";
@@ -1354,12 +1555,16 @@
     function up() {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("blur", up);
       win.dataset.sized = "1";
       savePosition(id);
     }
 
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("blur", up);
   }
 
   function toggleMaximize(id) {
@@ -1477,7 +1682,7 @@
     const maxTop = Math.max(ins.top, window.innerHeight - win.offsetHeight - ins.bottom);
 
     win.style.left = Math.min(Math.max(ins.left, left), maxLeft) + "px";
-    win.style.top = Math.min(top, maxTop) + "px";
+    win.style.top = Math.min(Math.max(ins.top, top), maxTop) + "px";
   }
 
   function clampOpenWindows() {
@@ -1508,7 +1713,7 @@
 
     focusWindow(id);
 
-    if (win.classList.contains("is-kiosk")) return;
+    if (win.classList.contains("is-kiosk") || win.classList.contains("is-maximized")) return;
 
     dragState = {
       win: win,
@@ -1521,6 +1726,7 @@
     document.addEventListener("pointermove", onDragMove);
     document.addEventListener("pointerup", endDrag);
     document.addEventListener("pointercancel", endDrag);
+    window.addEventListener("blur", endDrag);
 
     e.preventDefault();
   }
@@ -1553,6 +1759,7 @@
     document.removeEventListener("pointermove", onDragMove);
     document.removeEventListener("pointerup", endDrag);
     document.removeEventListener("pointercancel", endDrag);
+    window.removeEventListener("blur", endDrag);
   }
 
   /* ---------- Предупреждение о liquid glass ----------
@@ -1561,10 +1768,13 @@
      их согласие фиксируется в localStorage. */
 
   const glassKey = "desktop-glass-warning-v1";
+  let glassAllowed = false;
+  let glassPromptPromise = null;
   const GLASS_TEXT = "стиль liquid glass — самый тяжёлый в конструкторе: размытие и преломление света считаются " +
     "на видеокарте при каждом движении. на слабых компьютерах рабочий стол может лагать. включить стекло?";
 
   function glassAccepted() {
+    if (glassAllowed) return true;
     try {
       return localStorage.getItem(glassKey) === "yes";
     } catch (err) {
@@ -1573,6 +1783,7 @@
   }
 
   function rememberGlass() {
+    glassAllowed = true;
     try {
       localStorage.setItem(glassKey, "yes");
     } catch (err) {
@@ -1581,17 +1792,21 @@
   }
 
   function confirmGlass(question, okLabel) {
-    return new Promise(function (resolve) {
+    if (glassPromptPromise) return glassPromptPromise;
+    const prevFocus = document.activeElement;
+    glassPromptPromise = new Promise(function (resolve) {
       const overlay = document.createElement("div");
       overlay.className = "glass-dialog";
       overlay.setAttribute("role", "dialog");
       overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-labelledby", "glass-dialog-title");
 
       const card = document.createElement("div");
       card.className = "glass-dialog-card";
 
       const title = document.createElement("div");
       title.className = "glass-dialog-title";
+      title.id = "glass-dialog-title";
       title.textContent = "внимание: liquid glass";
       card.appendChild(title);
 
@@ -1617,15 +1832,23 @@
       function finish(result) {
         if (done) return;
         done = true;
+        glassPromptPromise = null;
         document.removeEventListener("keydown", onKey, true);
         overlay.remove();
+        if (prevFocus && typeof prevFocus.focus === "function" && prevFocus.isConnected) {
+          prevFocus.focus();
+        }
         resolve(result);
       }
 
       function onKey(ev) {
         if (ev.key === "Escape") {
           ev.preventDefault();
+          ev.stopPropagation();
           finish(false);
+        } else if (ev.key === "Tab") {
+          ev.preventDefault();
+          (document.activeElement === ok ? cancel : ok).focus();
         }
       }
 
@@ -1643,6 +1866,7 @@
       document.body.appendChild(overlay);
       ok.focus();
     });
+    return glassPromptPromise;
   }
 
   /* ---------- Изменение размера экрана ---------- */
@@ -1660,8 +1884,16 @@
         });
       }
     } else {
+      DATA.windows.forEach(function (cfg) {
+        const win = windows.get(cfg.id);
+        if (state[cfg.id] && win && !win.dataset.positioned) {
+          if (!restorePosition(cfg.id)) positionNew(cfg.id);
+          win.dataset.positioned = "1";
+        }
+      });
       clampOpenWindows();
     }
+    applyClockPos();
   }
 
   /* ---------- Контекст для отрисовщиков ---------- */
@@ -1692,6 +1924,8 @@
   window.WindowManager = {
     /* Конструктор отмечает этим согласие на тяжёлое стекло. */
     allowGlass: rememberGlass,
+    isGlassAllowed: glassAccepted,
+    sanitizeSvg: sanitizeSvg,
     open: openWindow,
     close: closeWindow,
     minimize: minimizeWindow,
@@ -1702,6 +1936,7 @@
     sync: sync,
     applySetting: applySetting,
     applyTheme: applyTheme,
+    getSettings: ctx.getSettings,
     remove: removeWindow,
     refresh: function (id) {
       const cfg = configs.get(id);
@@ -1723,7 +1958,7 @@
     }
     if (isKiosk()) return;
 
-    const list = (DATA.windows || []).slice(0, 9);
+    const list = dockOrderedWindows().slice(0, 9);
     if (!list.length) return;
 
     const bar = document.createElement("div");
@@ -1742,7 +1977,8 @@
       btn.appendChild(document.createTextNode(" " + (cfg.label || cfg.id)));
 
       btn.addEventListener("click", function () {
-        if (state[cfg.id] && windows.get(cfg.id).classList.contains("is-focused")) closeWindow(cfg.id);
+        const w = windows.get(cfg.id);
+        if (state[cfg.id] && w && w.classList.contains("is-focused")) closeWindow(cfg.id);
         else if (state[cfg.id]) focusWindow(cfg.id);
         else openWindow(cfg.id);
       });
@@ -1778,18 +2014,26 @@
 
   function onHotkey(e) {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.repeat) return;
     if (isKiosk() || isMobile()) return;
     if ((settingsState.style || "desktop") !== "hypr") return;
+    if (document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')) return;
 
     const target = e.target;
-    if (target && target.closest && target.closest("input, textarea, select, [contenteditable='true']")) return;
+    if (target && (target.isContentEditable || (target.closest && target.closest("input, textarea, select, [contenteditable]")))) return;
 
     const code = String(e.code || "");
     const key = String(e.key || "").toLowerCase();
     let action = "";
-    if (code === "KeyQ" || key === "q") action = "q";
-    else if (code === "KeyM" || key === "m") action = "m";
-    else if (code === "KeyF" || key === "f") action = "f";
+    if (code) {
+      if (code === "KeyQ") action = "q";
+      else if (code === "KeyM") action = "m";
+      else if (code === "KeyF") action = "f";
+    } else {
+      if (key === "q") action = "q";
+      else if (key === "m") action = "m";
+      else if (key === "f") action = "f";
+    }
 
     if (action) {
       const targetId = activeWindowId();
@@ -1801,14 +2045,16 @@
       return;
     }
 
-    let number = parseInt(key, 10);
-    if (!(number >= 1 && number <= 9)) {
+    let number = NaN;
+    if (code) {
       const digitMatch = /^(?:Digit|Numpad)([1-9])$/.exec(code);
       if (digitMatch) number = parseInt(digitMatch[1], 10);
+    } else {
+      number = parseInt(key, 10);
     }
     if (!(number >= 1 && number <= 9)) return;
 
-    const cfg = (DATA.windows || [])[number - 1];
+    const cfg = dockOrderedWindows()[number - 1];
     if (!cfg) return;
 
     e.preventDefault();
@@ -1829,9 +2075,9 @@
       '  <defs>',
       '    <filter id="liquid-glass-filter" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">',
       '      <feImage result="dispMap" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none"',
-      '        href="data:image/svg+xml,%3Csvg%20xmlns%3D\'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg\'%20viewBox%3D\'0%200%20100%20100\'%20preserveAspectRatio%3D\'none\'%3E%3Cdefs%3E%3ClinearGradient%20id%3D\'gx\'%20x1%3D\'0%25\'%20y1%3D\'0%25\'%20x2%3D\'100%25\'%20y2%3D\'0%25\'%3E%3Cstop%20offset%3D\'0%25\'%20stop-color%3D\'%23000\'%2F%3E%3Cstop%20offset%3D\'100%25\'%20stop-color%3D\'%23f00\'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D\'gy\'%20x1%3D\'0%25\'%20y1%3D\'0%25\'%20x2%3D\'0%25\'%20y2%3D\'100%25\'%3E%3Cstop%20offset%3D\'0%25\'%20stop-color%3D\'%23000\'%2F%3E%3Cstop%20offset%3D\'100%25\'%20stop-color%3D\'%230f0\'%2F%3E%3C%2FlinearGradient%3E%3Cfilter%20id%3D\'b\'%3E%3CfeGaussianBlur%20stdDeviation%3D\'7\'%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'url(%23gx)\'%20style%3D\'mix-blend-mode%3Ascreen\'%2F%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'url(%23gy)\'%20style%3D\'mix-blend-mode%3Ascreen\'%2F%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'%23808080\'%20filter%3D\'url(%23b)\'%2F%3E%3C%2Fsvg%3E"',
+      '        href="data:image/svg+xml,%3Csvg%20xmlns%3D\'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg\'%20viewBox%3D\'0%200%20100%20100\'%20preserveAspectRatio%3D\'none\'%3E%3Cdefs%3E%3ClinearGradient%20id%3D\'gx\'%20x1%3D\'0%25\'%20y1%3D\'0%25\'%20x2%3D\'100%25\'%20y2%3D\'0%25\'%3E%3Cstop%20offset%3D\'0%25\'%20stop-color%3D\'%23000\'%2F%3E%3Cstop%20offset%3D\'100%25\'%20stop-color%3D\'%23f00\'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D\'gy\'%20x1%3D\'0%25\'%20y1%3D\'0%25\'%20x2%3D\'0%25\'%20y2%3D\'100%25\'%3E%3Cstop%20offset%3D\'0%25\'%20stop-color%3D\'%23000\'%2F%3E%3Cstop%20offset%3D\'100%25\'%20stop-color%3D\'%230f0\'%2F%3E%3C%2FlinearGradient%3E%3Cfilter%20id%3D\'b\'%3E%3CfeGaussianBlur%20stdDeviation%3D\'5\'%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'url(%23gx)\'%20style%3D\'mix-blend-mode%3Ascreen\'%2F%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'url(%23gy)\'%20style%3D\'mix-blend-mode%3Ascreen\'%2F%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'%23808080\'%20filter%3D\'url(%23b)\'%2F%3E%3C%2Fsvg%3E"',
       '      />',
-      '      <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="-28" xChannelSelector="R" yChannelSelector="G"/>',
+      '      <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="-10" xChannelSelector="R" yChannelSelector="G"/>',
       '    </filter>',
       '  </defs>',
       '</svg>'
@@ -1896,6 +2142,7 @@
     document.addEventListener("keydown", onHotkey);
     window.addEventListener("resize", onResize);
     window.addEventListener("resize", layoutHypr);
+    shellReady = true;
   }
 
   if (document.readyState === "loading") {

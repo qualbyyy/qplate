@@ -23,9 +23,11 @@
   --ink: #111110;
 
   /* Производные от ключевого цвета: обновляются в shell.js */
+  --accent: #8370aa;
   --accent-rgb: 74, 122, 109;
   --accent-dark: #35584e;
   --on-accent: #ffffff;
+  --on-sand-dark: #ffffff;
   --dock-bg: rgba(232, 232, 229, 0.82);
   --dock-hover-bg: #ffffff;
   --surface-soft: #f5f5f3;
@@ -37,13 +39,14 @@
   --photo-overlay: rgba(24, 24, 22, 0.82);
 
   --font-sans: "Golos Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: var(--font-sans);
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --font-serif: var(--font-sans);
 
   /* Скругление дока */
   --dock-radius: 16px;
   --dock-icon-radius: 10px;
   --dock-size: 44px;
+  --hint-size: 10px;
 }
 
 * {
@@ -88,7 +91,7 @@ body {
 
 /* Элементы оболочки сохраняют аккуратный строчный стиль qplate */
 .window-title,
-.dock-tooltip,
+.dock-tooltip-float,
 .desktop-clock,
 .hotkey-hints,
 .hotkey-hint {
@@ -120,7 +123,7 @@ code,
 pre,
 kbd,
 samp {
-  font-family: inherit;
+  font-family: var(--font-mono);
 }
 
 button {
@@ -131,6 +134,7 @@ button {
   position: fixed;
   inset: 0;
   z-index: 1;
+  pointer-events: none;
 }
 
 .desktop::before {
@@ -157,6 +161,7 @@ button {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  pointer-events: auto;
   max-height: 88vh;
   max-width: 92vw;
   transform-origin: 100% 50%;
@@ -183,10 +188,10 @@ body.no-motion .window.is-animating-max {
   top: 0 !important;
   width: 100% !important;
   height: 100% !important;
-  max-width: none;
-  max-height: none;
-  border-radius: 0;
-  border-color: transparent;
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  border-color: transparent !important;
 }
 
 /* Рамки для растягивания окна за края */
@@ -383,20 +388,17 @@ body.no-motion .window.is-animating-max {
   flex-direction: column;
 }
 
-.window-body::-webkit-scrollbar,
-.app-scroll::-webkit-scrollbar {
+.window-body::-webkit-scrollbar {
   width: 4px;
   height: 4px;
 }
 
-.window-body::-webkit-scrollbar-thumb,
-.app-scroll::-webkit-scrollbar-thumb {
+.window-body::-webkit-scrollbar-thumb {
   background-color: var(--border);
   border-radius: 2px;
 }
 
-.window-body::-webkit-scrollbar-track,
-.app-scroll::-webkit-scrollbar-track {
+.window-body::-webkit-scrollbar-track {
   background: transparent;
 }
 
@@ -421,7 +423,7 @@ body.no-motion .window.is-animating-max {
   flex-direction: column;
   gap: 10px;
   box-shadow: 0 8px 24px rgba(var(--accent-rgb), 0.1);
-  z-index: 999;
+  z-index: 700;
   transition: background 0.3s ease, border-color 0.3s ease;
 }
 
@@ -536,187 +538,114 @@ body[data-dockplace="bottom"] .dock-app:focus-visible {
   opacity: 1;
 }
 
-.dock-tooltip {
-  position: absolute;
-  right: calc(var(--dock-size) + 12px);
-  top: 50%;
-  transform: translate(6px, -50%);
-  background: var(--sand-dark);
-  color: var(--on-accent);
-  font-size: 11px;
-  padding: 4px 8px;
-  border-radius: 5px;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.15s ease, transform 0.15s ease;
-  font-family: var(--font-mono);
-  z-index: 5;
-}
+/* Прикреплённый док и стороны экрана — только на десктопе (> 768 px) */
+@media (min-width: 769px) {
+  body[data-dockmode="iphone"][data-dockplace="bottom"] .side-dock {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    flex-direction: row;
+    justify-content: center;
+    padding: 9px 12px calc(9px + env(safe-area-inset-bottom, 0px));
+    gap: 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
 
-.dock-app:hover .dock-tooltip,
-.dock-app:focus-visible .dock-tooltip {
-  opacity: 1;
-  transform: translate(0, -50%);
-}
+  body[data-dockmode="iphone"] .side-dock::-webkit-scrollbar {
+    display: none;
+  }
 
-body.no-tooltips .dock-tooltip {
-  display: none;
-}
+  body[data-dockmode="iphone"] .dock-app {
+    flex: none;
+  }
 
-/* Прикреплённый док: полоса во всю длину у края экрана */
-body[data-dockmode="iphone"][data-dockplace="bottom"] .side-dock {
-  left: 0;
-  right: 0;
-  top: auto;
-  bottom: 0;
-  transform: none;
-  width: 100%;
-  max-width: none;
-  border-radius: 0;
-  border-left: 0;
-  border-right: 0;
-  border-bottom: 0;
-  flex-direction: row;
-  justify-content: center;
-  padding: 9px 12px calc(9px + env(safe-area-inset-bottom, 0px));
-  gap: 10px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
+  body[data-dockmode="iphone"] .dock-app:hover,
+  body[data-dockmode="iphone"] .dock-app:focus-visible {
+    transform: translateY(-3px);
+  }
 
-body[data-dockmode="iphone"] .side-dock::-webkit-scrollbar {
-  display: none;
-}
+  /* Сторона дока: справа, слева, сверху или снизу */
+  body[data-dockplace="left"] .side-dock {
+    left: 12px;
+    right: auto;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    flex-direction: column;
+  }
 
-body[data-dockmode="iphone"] .dock-app {
-  flex: none;
-}
+  body[data-dockplace="top"] .side-dock {
+    left: 50%;
+    right: auto;
+    top: 12px;
+    bottom: auto;
+    transform: translateX(-50%);
+    flex-direction: row;
+  }
 
-body[data-dockmode="iphone"] .dock-app:hover,
-body[data-dockmode="iphone"] .dock-app:focus-visible {
-  transform: translateY(-3px);
-}
+  body[data-dockplace="bottom"] .side-dock {
+    left: 50%;
+    right: auto;
+    top: auto;
+    bottom: 12px;
+    transform: translateX(-50%);
+    flex-direction: row;
+  }
 
-body[data-dockmode="iphone"] .dock-tooltip {
-  right: auto;
-  left: 50%;
-  top: auto;
-  bottom: calc(100% + 8px);
-  transform: translate(-50%, 4px);
-}
+  /* Прикреплённый док на других сторонах */
+  body[data-dockmode="iphone"][data-dockplace="right"] .side-dock,
+  body[data-dockmode="iphone"][data-dockplace="left"] .side-dock {
+    top: 0;
+    bottom: 0;
+    height: 100%;
+    width: auto;
+    max-width: none;
+    transform: none;
+    flex-direction: column;
+    justify-content: center;
+    border: 0;
+    border-radius: 0;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 6px calc(12px + env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
 
-body[data-dockmode="iphone"] .dock-app:hover .dock-tooltip,
-body[data-dockmode="iphone"] .dock-app:focus-visible .dock-tooltip {
-  transform: translate(-50%, 0);
-}
+  body[data-dockmode="iphone"][data-dockplace="right"] .side-dock {
+    left: auto;
+    right: 0;
+    border-left: 1px solid var(--border-dark);
+  }
 
-/* Сторона дока: справа, слева, сверху или снизу */
-body[data-dockplace="left"] .side-dock {
-  left: 12px;
-  right: auto;
-  top: 50%;
-  bottom: auto;
-  transform: translateY(-50%);
-  flex-direction: column;
-}
+  body[data-dockmode="iphone"][data-dockplace="left"] .side-dock {
+    left: 0;
+    right: auto;
+    border-right: 1px solid var(--border-dark);
+  }
 
-body[data-dockplace="top"] .side-dock {
-  left: 50%;
-  right: auto;
-  top: 12px;
-  bottom: auto;
-  transform: translateX(-50%);
-  flex-direction: row;
-}
-
-body[data-dockplace="bottom"] .side-dock {
-  left: 50%;
-  right: auto;
-  top: auto;
-  bottom: 12px;
-  transform: translateX(-50%);
-  flex-direction: row;
-}
-
-/* Подсказки разворачиваются наружу от края */
-body[data-dockplace="left"] .dock-tooltip {
-  right: auto;
-  left: calc(var(--dock-size) + 12px);
-}
-
-body[data-dockplace="top"] .dock-tooltip,
-body[data-dockplace="bottom"] .dock-tooltip {
-  right: auto;
-  left: 50%;
-  top: auto;
-  bottom: calc(100% + 8px);
-  transform: translate(-50%, 4px);
-}
-
-body[data-dockplace="bottom"] .dock-tooltip {
-  bottom: auto;
-  top: calc(100% + 8px);
-  transform: translate(-50%, -4px);
-}
-
-body[data-dockplace="top"] .dock-app:hover .dock-tooltip,
-body[data-dockplace="top"] .dock-app:focus-visible .dock-tooltip,
-body[data-dockplace="bottom"] .dock-app:hover .dock-tooltip,
-body[data-dockplace="bottom"] .dock-app:focus-visible .dock-tooltip {
-  transform: translate(-50%, 0);
-}
-
-/* Прикреплённый док на других сторонах */
-body[data-dockmode="iphone"][data-dockplace="right"] .side-dock,
-body[data-dockmode="iphone"][data-dockplace="left"] .side-dock {
-  top: 0;
-  bottom: 0;
-  height: 100%;
-  width: auto;
-  max-width: none;
-  transform: none;
-  flex-direction: column;
-  justify-content: center;
-  border: 0;
-  border-radius: 0;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 6px calc(12px + env(safe-area-inset-bottom, 0px));
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-body[data-dockmode="iphone"][data-dockplace="right"] .side-dock {
-  left: auto;
-  right: 0;
-  border-left: 1px solid var(--border-dark);
-}
-
-body[data-dockmode="iphone"][data-dockplace="left"] .side-dock {
-  left: 0;
-  right: auto;
-  border-right: 1px solid var(--border-dark);
-}
-
-body[data-dockmode="iphone"][data-dockplace="top"] .side-dock {
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: auto;
-  width: 100%;
-  max-width: none;
-  transform: none;
-  flex-direction: row;
-  border: 0;
-  border-bottom: 1px solid var(--border-dark);
-  border-radius: 0;
-  padding: calc(9px + env(safe-area-inset-top, 0px)) 12px 9px;
-}
-
-body[data-dockmode="iphone"][data-dockplace="left"] .dock-tooltip,
-body[data-dockmode="iphone"][data-dockplace="right"] .dock-tooltip {
-  bottom: auto;
-  top: 50%;
+  body[data-dockmode="iphone"][data-dockplace="top"] .side-dock {
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: auto;
+    width: 100%;
+    max-width: none;
+    transform: none;
+    flex-direction: row;
+    border: 0;
+    border-bottom: 1px solid var(--border-dark);
+    border-radius: 0;
+    padding: calc(9px + env(safe-area-inset-top, 0px)) 12px 9px;
+  }
 }
 
 /* ------------------------------------------------------------
@@ -746,7 +675,7 @@ body.big-text .cmd-input {
 
 body.no-motion .window,
 body.no-motion .dock-app,
-body.no-motion .dock-tooltip {
+body.no-motion .dock-tooltip-float {
   transition: none !important;
 }
 
@@ -776,10 +705,6 @@ body.no-motion .window.is-closing {
 
   .dock-app-icon {
     font-size: 11px;
-  }
-
-  .dock-tooltip {
-    display: none;
   }
 }
 
@@ -891,11 +816,6 @@ body.theme-dark .window.is-focused {
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65), 0 4px 14px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(var(--accent-rgb), 0.35);
 }
 
-body.theme-dark .dock-tooltip {
-  background: var(--surface-mute);
-  color: var(--text);
-}
-
 body.theme-dark .side-dock {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
@@ -956,7 +876,7 @@ body.no-hints .hotkey-hints {
   border: 0;
   background: none;
   color: inherit;
-  font-size: 10px;
+  font-size: inherit;
   white-space: nowrap;
 }
 
@@ -968,7 +888,7 @@ body.no-hints .hotkey-hints {
 
 .hotkey-hint kbd {
   font-family: inherit;
-  font-size: 10px;
+  font-size: inherit;
   padding: 0;
   margin: 0;
   border: 0;
@@ -988,6 +908,8 @@ body[data-style="hypr"] .window-header {
 
 body[data-style="hypr"] .window {
   border-radius: 6px;
+  max-width: none;
+  max-height: none;
 }
 
 
@@ -1008,7 +930,7 @@ body[data-style="win98"] .window.is-focused {
 }
 
 body[data-style="win98"] .window-header {
-  min-height: 28px;
+  min-height: 30px;
   padding: 3px 6px;
   background: var(--header-bg);
   border-bottom: 2px solid var(--border-dark);
@@ -1059,8 +981,8 @@ body[data-style="win98"] .window-spacer {
 }
 
 body[data-style="win98"] .win-btn {
-  width: 18px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
   margin-left: 1px;
   border: 1px solid var(--border-dark);
   border-radius: 0;
@@ -1147,13 +1069,13 @@ body[data-style="win98"] .dock-app:focus-visible {
 }
 
 body[data-style="win98"] .dock-app:active,
-body[data-style="win98"] .dock-app.is-open {
+body[data-style="win98"] .dock-app.open {
   box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.45), inset -1px -1px 0 var(--surface-paper);
   transform: translate(1px, 1px);
   background: var(--surface-deep);
 }
 
-body[data-style="win98"] .dock-tooltip,
+body[data-style="win98"] .dock-tooltip-float,
 body[data-style="win98"] .hotkey-hints,
 body[data-style="win98"] .hotkey-hint {
   border-radius: 0;
@@ -1199,7 +1121,7 @@ body.theme-dark[data-style="win98"] .win-btn {
 }
 
 body.theme-dark[data-style="win98"] .dock-app:active,
-body.theme-dark[data-style="win98"] .dock-app.is-open,
+body.theme-dark[data-style="win98"] .dock-app.open,
 body.theme-dark[data-style="win98"] .win-btn:active {
   box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.75), inset -1px -1px 0 rgba(255, 255, 255, 0.1);
 }
@@ -1217,7 +1139,7 @@ body[data-style="aero"] .window {
     inset 0 0 0 1px rgba(255, 255, 255, 0.4);
 }
 
-body[data-style="aero"] .window.is-active {
+body[data-style="aero"] .window.is-focused {
   box-shadow:
     0 22px 60px rgba(var(--accent-rgb), 0.35),
     0 6px 20px rgba(0, 0, 0, 0.15),
@@ -1235,7 +1157,7 @@ body[data-style="aero"] .window-header {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
-body[data-style="aero"] .window.is-active .window-header {
+body[data-style="aero"] .window.is-focused .window-header {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.4) 48%, rgba(var(--accent-rgb), 0.16) 50%, rgba(255, 255, 255, 0.45) 100%),
     var(--header-bg);
@@ -1256,7 +1178,7 @@ body[data-style="aero"] .window-spacer {
 
 /* Кнопки окна — леденцы Aqua / Frutiger Aero (Candy Gumdrops) */
 body[data-style="aero"] .win-btn {
-  width: 18px;
+  width: 24px;
   height: 24px;
 }
 
@@ -1357,7 +1279,7 @@ body[data-style="aero"] .dock-app:focus-visible {
   border-color: rgba(255, 255, 255, 0.95);
 }
 
-body[data-style="aero"] .dock-app.is-open {
+body[data-style="aero"] .dock-app.open {
   box-shadow:
     inset 0 1px 0 #ffffff,
     0 0 0 2px rgba(var(--accent-rgb), 0.5),
@@ -1391,6 +1313,9 @@ body[data-style="aero"] ::-webkit-scrollbar-thumb:hover {
 
 /* Тёмная тема для Aero */
 body.theme-dark[data-style="aero"] .window {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(var(--accent-rgb), 0.1) 100%),
+    var(--term-bg);
   border-color: rgba(var(--accent-rgb), 0.45);
   box-shadow:
     0 20px 50px rgba(0, 0, 0, 0.55),
@@ -1431,14 +1356,27 @@ body.theme-dark[data-style="aero"] .dock-app {
     0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
+body.theme-dark[data-style="aero"] .dock-app:hover,
+body.theme-dark[data-style="aero"] .dock-app:focus-visible {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(var(--accent-rgb), 0.2) 100%),
+    var(--dock-hover-bg);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  box-shadow:
+    0 0 14px rgba(var(--accent-rgb), 0.45),
+    0 4px 12px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
 body[data-style="glass"] .window {
   border-radius: 18px;
   border: 1px solid rgba(var(--accent-rgb), 0.38);
   background:
     radial-gradient(circle 320px at var(--glass-x, 50%) var(--glass-y, 0px), rgba(255, 255, 255, 0.28), transparent 70%),
     linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, rgba(var(--accent-rgb), 0.18) 100%);
-  backdrop-filter: blur(24px) url(#liquid-glass-filter) brightness(1.08) saturate(1.35);
-  -webkit-backdrop-filter: blur(24px) url(#liquid-glass-filter) brightness(1.08) saturate(1.35);
+  -webkit-backdrop-filter: blur(20px) brightness(1.06) saturate(1.35);
+  backdrop-filter: blur(20px) brightness(1.06) saturate(1.35);
+  backdrop-filter: blur(20px) url(#liquid-glass-filter) brightness(1.08) saturate(1.35);
   box-shadow:
     inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.85),
     inset 0 -1px 1px 0 rgba(var(--accent-rgb), 0.2),
@@ -1447,17 +1385,6 @@ body[data-style="glass"] .window {
     0 20px 50px rgba(0, 0, 0, 0.18),
     0 8px 25px rgba(var(--accent-rgb), 0.25);
   isolation: isolate;
-}
-
-body[data-style="glass"] .window::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  background: radial-gradient(circle 220px at var(--glass-x, 50%) var(--glass-y, 0px), rgba(var(--accent-rgb), 0.2), transparent 75%);
-  opacity: 0.65;
-  transition: opacity 0.2s ease;
 }
 
 body[data-style="glass"] .window.is-focused {
@@ -1475,8 +1402,6 @@ body[data-style="glass"] .window-header {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(var(--accent-rgb), 0.16) 100%);
   border-bottom: 1px solid rgba(var(--accent-rgb), 0.25);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 body[data-style="glass"] .window-title {
@@ -1524,8 +1449,9 @@ body[data-style="glass"] .side-dock {
   border-radius: 24px;
   border: 1px solid rgba(var(--accent-rgb), 0.4);
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.38) 0%, rgba(var(--accent-rgb), 0.22) 100%);
-  backdrop-filter: blur(24px) url(#liquid-glass-filter) brightness(1.1) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) url(#liquid-glass-filter) brightness(1.1) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) brightness(1.06) saturate(1.35);
+  backdrop-filter: blur(20px) brightness(1.06) saturate(1.35);
+  backdrop-filter: blur(20px) url(#liquid-glass-filter) brightness(1.08) saturate(1.35);
   box-shadow:
     inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.85),
     inset 0 -1px 1px 0 rgba(var(--accent-rgb), 0.2),
@@ -1537,8 +1463,6 @@ body[data-style="glass"] .dock-app {
   border-radius: 14px;
   background: rgba(var(--accent-rgb), 0.16);
   border: 1px solid rgba(var(--accent-rgb), 0.35);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.7), 0 2px 6px rgba(0, 0, 0, 0.08);
   transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, box-shadow 0.2s ease;
 }
@@ -1570,9 +1494,8 @@ body[data-dockplace="top"][data-style="glass"] .dock-app:focus-visible {
   transform: scale(1.18) translateY(6px);
 }
 
-body[data-style="glass"] .dock-tooltip,
-body[data-style="glass"] .hotkey-hints,
-body[data-style="glass"] .hotkey-hint {
+body[data-style="glass"] .dock-tooltip-float,
+body[data-style="glass"] .hotkey-hints {
   border-radius: 10px;
   background: rgba(var(--accent-rgb), 0.25);
   backdrop-filter: blur(16px);
@@ -1582,20 +1505,19 @@ body[data-style="glass"] .hotkey-hint {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 8px 24px rgba(0, 0, 0, 0.15);
 }
 
+body[data-style="glass"] .hotkey-hint {
+  border-radius: 6px;
+  background: transparent;
+  border: 0;
+  color: var(--text);
+}
+
 body[data-style="glass"].no-glare .window {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, rgba(var(--accent-rgb), 0.18) 100%);
 }
 
-body[data-style="glass"].no-glare .window::after {
-  display: none;
-}
-
 body.theme-dark[data-style="glass"].no-glare .window {
   background: linear-gradient(135deg, rgba(20, 20, 26, 0.72) 0%, rgba(var(--accent-rgb), 0.24) 100%);
-}
-
-body.theme-dark[data-style="glass"].no-glare .window::after {
-  display: none;
 }
 
 /* Тёмная тема для Liquid Glass */
@@ -1609,11 +1531,6 @@ body.theme-dark[data-style="glass"] .window {
     inset 0 -1px 1px 0 rgba(var(--accent-rgb), 0.25),
     0 24px 60px rgba(0, 0, 0, 0.55),
     0 8px 30px rgba(var(--accent-rgb), 0.25);
-}
-
-body.theme-dark[data-style="glass"] .window::after {
-  background: radial-gradient(circle 240px at var(--glass-x, 50%) var(--glass-y, 0px), rgba(255, 255, 255, 0.1), transparent 75%);
-  opacity: 0.8;
 }
 
 body.theme-dark[data-style="glass"] .window.is-focused {
@@ -1633,7 +1550,7 @@ body.theme-dark[data-style="glass"] .window-header {
 }
 
 body.theme-dark[data-style="glass"] .window-title {
-  color: #f0f0f5;
+  color: var(--text);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
 
@@ -1663,13 +1580,16 @@ body.theme-dark[data-style="glass"] .dock-app:focus-visible {
     0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
-body.theme-dark[data-style="glass"] .dock-tooltip,
-body.theme-dark[data-style="glass"] .hotkey-hints,
-body.theme-dark[data-style="glass"] .hotkey-hint {
+body.theme-dark[data-style="glass"] .dock-tooltip-float,
+body.theme-dark[data-style="glass"] .hotkey-hints {
   background: rgba(20, 20, 26, 0.75);
   border-color: rgba(var(--accent-rgb), 0.35);
-  color: #f0f0f5;
+  color: var(--text);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+body.theme-dark[data-style="glass"] .hotkey-hint {
+  color: var(--text);
 }
 
 body[data-style="hypr"] .window {
@@ -1725,316 +1645,9 @@ body[data-style="hypr"] .dock-app:focus-visible {
   background: var(--dock-hover-bg);
 }
 
-body[data-style="hypr"] .dock-tooltip {
+body[data-style="hypr"] .dock-tooltip-float {
   border-radius: 3px;
 }
-
-/* ------------------------------------------------------------
-   Телефон
-   ------------------------------------------------------------ */
-
-@media (max-width: 768px) {
-  body {
-    width: 100vw;
-    height: 100dvh;
-    overflow: hidden;
-  }
-
-  .window,
-  .window[data-app="browser"],
-  .window[data-app="files"],
-  .window[data-app="photos"],
-  .window[data-app="pdf"] {
-    position: absolute !important;
-    width: calc(100vw - 16px) !important;
-    max-width: calc(100vw - 16px) !important;
-    left: 8px !important;
-    top: max(8px, env(safe-area-inset-top)) !important;
-    height: calc(100dvh - 86px - env(safe-area-inset-bottom, 0px)) !important;
-    max-height: calc(100dvh - 86px - env(safe-area-inset-bottom, 0px)) !important;
-    transform-origin: 50% 100%;
-    transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.28s ease !important;
-  }
-
-  .window.is-minimized {
-    transform: translate3d(0, 150px, -80px) scale(0.2, 0.04);
-    opacity: 0;
-    filter: blur(4px);
-    pointer-events: none;
-    display: none !important;
-  }
-
-  .window.is-closing {
-    display: flex !important;
-    animation: mobileMinimize 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) forwards !important;
-    pointer-events: none;
-  }
-
-  .window.is-opening {
-    display: flex !important;
-    animation: mobileOpen 0.34s cubic-bezier(0.18, 0.9, 0.32, 1) forwards !important;
-  }
-
-  @keyframes mobileOpen {
-    0% {
-      transform: translate3d(0, 160px, -60px) scale(0.3, 0.05);
-      opacity: 0;
-      filter: blur(4px);
-    }
-    100% {
-      transform: translate3d(0, 0, 0) scale(1);
-      opacity: 1;
-      filter: blur(0px);
-    }
-  }
-
-  @keyframes mobileMinimize {
-    0% {
-      transform: translate3d(0, 0, 0) scale(1);
-      opacity: 1;
-      filter: blur(0px);
-    }
-    100% {
-      transform: translate3d(0, 160px, -60px) scale(0.3, 0.05);
-      opacity: 0;
-      filter: blur(4px);
-    }
-  }
-
-  .window-header .btn-max {
-    display: none !important;
-  }
-
-  .window-header {
-    cursor: default;
-    min-height: 34px;
-    padding: 4px 10px;
-  }
-
-  .window-title {
-    font-size: 11.5px;
-  }
-
-  .window-spacer {
-    width: 57px;
-  }
-
-  .side-dock {
-    --dock-size: 42px;
-    position: fixed;
-    left: 50%;
-    right: auto;
-    top: auto;
-    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-    transform: translateX(-50%);
-    flex-direction: row;
-    padding: 6px 8px;
-    border-radius: 16px;
-    gap: 8px;
-    max-width: calc(100vw - 16px);
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
-    z-index: 9999;
-  }
-
-  .side-dock::-webkit-scrollbar {
-    display: none;
-  }
-
-  .dock-app {
-    width: var(--dock-size);
-    height: var(--dock-size);
-    flex: none;
-  }
-
-  .dock-app-icon {
-    font-size: 11.5px;
-  }
-
-  .dock-app:hover,
-  .dock-app:focus-visible {
-    transform: none;
-    box-shadow: none;
-    background: var(--term-bg);
-  }
-
-  .dock-tooltip {
-    display: none;
-  }
-
-  .desktop-clock {
-    display: none;
-  }
-
-  .window-body {
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .hotkey-hints {
-    display: none !important;
-  }
-
-  body.is-kiosk .window.is-kiosk {
-    left: 0 !important;
-    top: 0 !important;
-    width: 100vw !important;
-    max-width: 100vw !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    border: 0;
-    border-radius: 0;
-    transform: none !important;
-  }
-}
-
-/* ------------------------------------------------------------
-   Кому мало движения
-   ------------------------------------------------------------ */
-
-@media (prefers-reduced-motion: reduce) {
-  .window,
-  .dock-app,
-  .dock-tooltip {
-    transition: none !important;
-  }
-
-  .window.is-closing {
-    animation: none !important;
-    opacity: 0;
-  }
-}
-
-/* Всплывающая подсказка дока — всегда поверх окон */
-.dock-tooltip-float {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 9000;
-  max-width: 220px;
-  padding: 4px 8px;
-  border-radius: 5px;
-  background: var(--sand-dark);
-  color: var(--on-accent);
-  font-size: 11px;
-  font-family: var(--font-mono);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.dock-tooltip-float.show {
-  opacity: 1;
-}
-
-body.theme-dark .dock-tooltip-float {
-  background: var(--surface-mute);
-  color: var(--text);
-}
-
-body.no-tooltips .dock-tooltip-float {
-  display: none;
-}
-
-/* ------------------------------------------------------------
-   Предупреждение о liquid glass
-   ------------------------------------------------------------ */
-
-.glass-dialog {
-  position: fixed;
-  inset: 0;
-  z-index: 900;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(0, 0, 0, 0.42);
-  animation: glass-dialog-in 0.15s ease;
-}
-
-.glass-dialog-card {
-  width: min(420px, 100%);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 18px;
-  border: 1px solid var(--border-dark);
-  border-radius: 10px;
-  background: var(--surface-paper);
-  box-shadow: 0 18px 40px rgba(var(--accent-rgb), 0.3);
-}
-
-.glass-dialog-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--sand-dark);
-}
-
-.glass-dialog-text {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-dim);
-}
-
-.glass-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 4px;
-  flex-wrap: wrap;
-}
-
-.glass-dialog-btn {
-  padding: 6px 11px;
-  border-radius: 8px;
-  border: 1px solid var(--border-dark);
-  background: var(--surface-soft);
-  color: var(--text);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.glass-dialog-btn:hover {
-  background: var(--dock-hover-bg);
-  border-color: var(--accent);
-}
-
-.glass-dialog-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.glass-dialog-btn.is-main {
-  background: var(--accent);
-  border-color: var(--accent-dark);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-.glass-dialog-btn.is-main:hover {
-  background: var(--accent-dark);
-}
-
-@keyframes glass-dialog-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-body.no-motion .glass-dialog {
-  animation: none;
-}
-
-@media (max-width: 480px) {
-  .glass-dialog-actions .glass-dialog-btn {
-    flex: 1 1 100%;
-  }
-}
-
 
 /* ------------------------------------------------------------
    Material 3 / Material Design: tonal surfaces, pills and clear states
@@ -2139,15 +1752,21 @@ body[data-style="material"] .dock-app {
   color: var(--material-on-surface);
 }
 
-body[data-style="material"] .dock-app:hover,
+body[data-style="material"] .dock-app:hover {
+  transform: none;
+  background: color-mix(in srgb, var(--material-primary) 14%, transparent);
+  box-shadow: none;
+}
+
 body[data-style="material"] .dock-app:focus-visible {
   transform: none;
   background: color-mix(in srgb, var(--material-primary) 14%, transparent);
   box-shadow: none;
-  outline: none;
+  outline: 2px solid var(--material-primary);
+  outline-offset: 2px;
 }
 
-body[data-style="material"] .dock-app.is-open {
+body[data-style="material"] .dock-app.open {
   background: var(--material-primary-container);
   box-shadow: none;
 }
@@ -2155,7 +1774,7 @@ body[data-style="material"] .dock-app.is-open {
 body[data-style="material"] .dock-app-icon { color: var(--material-primary); }
 body[data-style="material"] .dock-app-dot { background: var(--material-primary); }
 
-body[data-style="material"] .dock-tooltip,
+body[data-style="material"] .dock-tooltip-float,
 body[data-style="material"] .hotkey-hints,
 body[data-style="material"] .hotkey-hint {
   border: 0;
@@ -2171,3 +1790,329 @@ body[data-style="material"] ::-webkit-scrollbar-thumb {
 }
 
 body[data-style="material"] ::-webkit-scrollbar-track { background: transparent; }
+
+/* ------------------------------------------------------------
+   Телефон
+   ------------------------------------------------------------ */
+
+@media (max-width: 768px) {
+  body {
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .window,
+  .window[data-app="browser"],
+  .window[data-app="files"],
+  .window[data-app="photos"],
+  .window[data-app="pdf"] {
+    position: absolute !important;
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    left: 8px !important;
+    top: max(8px, env(safe-area-inset-top)) !important;
+    height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - 78px - env(safe-area-inset-bottom, 0px)) !important;
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - 78px - env(safe-area-inset-bottom, 0px)) !important;
+    transform-origin: 50% 100%;
+    transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.28s ease !important;
+  }
+
+  body.no-dock .window,
+  body.no-dock .window[data-app="browser"],
+  body.no-dock .window[data-app="files"],
+  body.no-dock .window[data-app="photos"],
+  body.no-dock .window[data-app="pdf"] {
+    height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - max(8px, env(safe-area-inset-bottom, 0px))) !important;
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top, 0px)) - max(8px, env(safe-area-inset-bottom, 0px))) !important;
+  }
+
+  .window.is-minimized {
+    transform: translate3d(0, 150px, -80px) scale(0.2, 0.04);
+    opacity: 0;
+    filter: blur(4px);
+    pointer-events: none;
+    display: none !important;
+  }
+
+  .window.is-closing {
+    display: flex !important;
+    animation: mobileMinimize 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) forwards !important;
+    pointer-events: none;
+  }
+
+  .window.is-opening {
+    display: flex !important;
+    animation: mobileOpen 0.34s cubic-bezier(0.18, 0.9, 0.32, 1) forwards !important;
+  }
+
+  @keyframes mobileOpen {
+    0% {
+      transform: translate3d(0, 160px, -60px) scale(0.3, 0.05);
+      opacity: 0;
+      filter: blur(4px);
+    }
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+      opacity: 1;
+      filter: blur(0px);
+    }
+  }
+
+  @keyframes mobileMinimize {
+    0% {
+      transform: translate3d(0, 0, 0) scale(1);
+      opacity: 1;
+      filter: blur(0px);
+    }
+    100% {
+      transform: translate3d(0, 160px, -60px) scale(0.3, 0.05);
+      opacity: 0;
+      filter: blur(4px);
+    }
+  }
+
+  .window-header .btn-max {
+    display: none !important;
+  }
+
+  .window-header {
+    cursor: default;
+    min-height: 34px;
+    padding: 4px 10px;
+  }
+
+  .window-title {
+    font-size: 11.5px;
+  }
+
+  .window-spacer {
+    width: 57px;
+  }
+
+  .side-dock {
+    --dock-size: 42px;
+    position: fixed;
+    left: 50%;
+    right: auto;
+    top: auto;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    flex-direction: row;
+    padding: 6px 8px;
+    border-radius: 16px;
+    gap: 8px;
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+    z-index: 700;
+  }
+
+  .side-dock::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dock-app {
+    width: var(--dock-size);
+    height: var(--dock-size);
+    flex: none;
+  }
+
+  .dock-app-icon {
+    font-size: 11.5px;
+  }
+
+  .dock-app:hover,
+  .dock-app:focus-visible {
+    transform: none;
+    box-shadow: none;
+    background: var(--term-bg);
+  }
+
+  .desktop-clock {
+    display: none;
+  }
+
+  .window-body {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .hotkey-hints {
+    display: none !important;
+  }
+
+  body.is-kiosk .window.is-kiosk {
+    left: 0 !important;
+    top: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border: 0;
+    border-radius: 0;
+    transform: none !important;
+  }
+}
+
+/* ------------------------------------------------------------
+   Кому мало движения
+   ------------------------------------------------------------ */
+
+body.no-motion .window,
+body.no-motion .dock-app,
+body.no-motion .dock-tooltip-float {
+  transition: none !important;
+}
+
+body.no-motion .window.is-closing,
+body.no-motion .window.is-opening {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .window,
+  .dock-app,
+  .dock-tooltip-float {
+    transition: none !important;
+  }
+
+  .window.is-closing {
+    animation: none !important;
+    opacity: 0;
+  }
+
+  .window.is-opening {
+    animation: none !important;
+  }
+}
+
+/* Всплывающая подсказка дока — всегда поверх окон */
+.dock-tooltip-float {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 750;
+  max-width: 220px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: var(--sand-dark);
+  color: var(--on-sand-dark);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.dock-tooltip-float.show {
+  opacity: 1;
+}
+
+body.theme-dark .dock-tooltip-float {
+  background: var(--surface-mute);
+  color: var(--text);
+}
+
+body.no-tooltips .dock-tooltip-float {
+  display: none;
+}
+
+/* ------------------------------------------------------------
+   Предупреждение о liquid glass
+   ------------------------------------------------------------ */
+
+.glass-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 850;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.42);
+  animation: glass-dialog-in 0.15s ease;
+}
+
+.glass-dialog-card {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--border-dark);
+  border-radius: 10px;
+  background: var(--surface-paper);
+  box-shadow: 0 18px 40px rgba(var(--accent-rgb), 0.3);
+}
+
+.glass-dialog-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--sand-dark);
+}
+
+.glass-dialog-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.glass-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.glass-dialog-btn {
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-dark);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.glass-dialog-btn:hover {
+  background: var(--dock-hover-bg);
+  border-color: var(--accent);
+}
+
+.glass-dialog-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.glass-dialog-btn.is-main {
+  background: var(--accent);
+  border-color: var(--accent-dark);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.glass-dialog-btn.is-main:hover {
+  background: var(--accent-dark);
+}
+
+@keyframes glass-dialog-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+body.no-motion .glass-dialog {
+  animation: none;
+}
+
+@media (max-width: 480px) {
+  .glass-dialog-actions .glass-dialog-btn {
+    flex: 1 1 100%;
+  }
+}

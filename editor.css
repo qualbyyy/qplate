@@ -142,6 +142,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 220px;
+  max-width: calc(100vw - 24px);
   padding: 4px;
   background: var(--surface-paper);
   border: 1px solid var(--border-dark);
@@ -210,6 +211,28 @@
   color: #963626;
   background: #f8e7e3;
   border-bottom: 1px solid #e8c7bf;
+}
+
+body.theme-dark .ed-btn-danger {
+  color: #f08e7e;
+  border-color: rgba(240, 142, 126, 0.4);
+}
+
+body.theme-dark .ed-btn-danger:hover {
+  background: rgba(240, 142, 126, 0.16);
+  border-color: #f08e7e;
+}
+
+body.theme-dark .ed-status.ok {
+  color: #b4dfb0;
+  background: #1f2e1e;
+  border-bottom: 1px solid #324a30;
+}
+
+body.theme-dark .ed-status.err {
+  color: #f2a296;
+  background: #331e1b;
+  border-bottom: 1px solid #54312c;
 }
 
 /* ---------- Тело: меню и панель ---------- */
@@ -533,8 +556,8 @@
   max-height: 220px;
   object-fit: cover;
   border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--panel-2);
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
 }
 
 .ed-row {
@@ -687,7 +710,7 @@
   border-radius: 8px;
   border: 1px dashed var(--border-dark);
   background: transparent;
-  color: var(--accent-dark);
+  color: var(--sand-dark);
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -704,7 +727,7 @@
 .ed-load {
   position: fixed;
   inset: 0;
-  z-index: 10000;
+  z-index: 900;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -972,6 +995,12 @@
   .ed-guide-code {
     font-size: 10.5px;
   }
+
+  .ed-save-list {
+    right: auto;
+    left: 0;
+    min-width: 190px;
+  }
 }
 
 /* ------------------------------------------------------------
@@ -985,15 +1014,11 @@ body[data-style="glass"] .app-editor {
 body[data-style="glass"] .ed-top {
   background: rgba(var(--accent-rgb), 0.14);
   border-bottom-color: rgba(var(--accent-rgb), 0.25);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 body[data-style="glass"] .ed-nav {
   background: rgba(var(--accent-rgb), 0.08);
-  border-right-color: rgba(var(--accent-rgb), 0.2);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  border-bottom-color: rgba(var(--accent-rgb), 0.2);
 }
 
 body[data-style="glass"] .ed-tab {
@@ -1014,14 +1039,15 @@ body[data-style="glass"] .ed-tab.active {
 body[data-style="glass"] .ed-card {
   background: rgba(var(--accent-rgb), 0.12);
   border-color: rgba(var(--accent-rgb), 0.25);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 body[data-style="glass"] .ed-btn {
   background: rgba(var(--accent-rgb), 0.2);
   border-color: rgba(var(--accent-rgb), 0.35);
+}
+
+body[data-style="glass"] .ed-btn:not(.ed-btn-danger) {
   color: var(--text);
 }
 
@@ -1042,6 +1068,12 @@ body[data-style="glass"] .ed-btn-save {
   background: rgba(var(--accent-rgb), 0.28);
   border-color: var(--sand-accent);
   color: var(--text);
+}
+
+body[data-style="glass"] .ed-save-list {
+  background: var(--term-bg);
+  border-color: rgba(var(--accent-rgb), 0.35);
+  border-radius: 12px;
 }
 
 body[data-style="glass"] .ed-field input,
@@ -1072,7 +1104,7 @@ body[data-style="win98"] .ed-field input,
 body[data-style="win98"] .ed-select,
 body[data-style="win98"] .ed-textarea,
 body[data-style="win98"] .ed-code,
-body[data-style="win98"] .ed-dialog-window {
+body[data-style="win98"] .ed-dialog-card {
   border-radius: 0;
 }
 
@@ -1081,9 +1113,14 @@ body[data-style="win98"] .ed-btn-main,
 body[data-style="win98"] .ed-btn-save {
   border: 1px solid var(--border-dark);
   background: var(--surface-mute);
-  color: var(--text);
   box-shadow: inset 1px 1px 0 var(--surface-paper), inset -1px -1px 0 rgba(0, 0, 0, 0.35);
   transition: none;
+}
+
+body[data-style="win98"] .ed-btn:not(.ed-btn-danger),
+body[data-style="win98"] .ed-btn-main,
+body[data-style="win98"] .ed-btn-save {
+  color: var(--text);
 }
 
 body[data-style="win98"] .ed-btn:hover,
@@ -1115,6 +1152,12 @@ body[data-style="win98"] .ed-tab.active {
   font-weight: 700;
 }
 
+body[data-style="win98"] .ed-save-list {
+  border-radius: 0;
+  border-color: var(--border-dark);
+  box-shadow: inset 1px 1px 0 var(--surface-paper), 3px 3px 0 rgba(0, 0, 0, 0.22);
+}
+
 /* ------------------------------------------------------------
    Стиль Aero для конструктора (Frutiger Aero)
    ------------------------------------------------------------ */
@@ -1143,7 +1186,7 @@ body[data-style="aero"] .ed-tab.active {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.2) 48%, rgba(0, 0, 0, 0.08) 50%, rgba(255, 255, 255, 0.2) 100%),
     var(--sand-dark);
-  color: var(--on-accent);
+  color: var(--on-sand-dark);
   box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.35), inset 0 1px 0.5px rgba(255, 255, 255, 0.9);
 }
 
@@ -1154,10 +1197,14 @@ body[data-style="aero"] .ed-btn-save {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.25) 48%, rgba(var(--accent-rgb), 0.08) 50%, rgba(255, 255, 255, 0.25) 100%),
     var(--surface-mute);
-  color: var(--text);
   box-shadow:
     inset 0 1px 0.5px rgba(255, 255, 255, 0.95),
     0 2px 4px rgba(0, 0, 0, 0.08);
+}
+
+body[data-style="aero"] .ed-btn:not(.ed-btn-danger),
+body[data-style="aero"] .ed-btn-save {
+  color: var(--text);
 }
 
 body[data-style="aero"] .ed-btn:hover,
@@ -1177,7 +1224,7 @@ body[data-style="aero"] .ed-btn-main {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.2) 48%, rgba(0, 0, 0, 0.08) 50%, rgba(255, 255, 255, 0.2) 100%),
     var(--sand-dark);
-  color: var(--on-accent);
+  color: var(--on-sand-dark);
   box-shadow:
     0 4px 14px rgba(var(--accent-rgb), 0.4),
     inset 0 1.5px 0.5px rgba(255, 255, 255, 0.95);
@@ -1208,12 +1255,46 @@ body.theme-dark[data-style="aero"] .ed-card {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 
+body.theme-dark[data-style="aero"] .ed-tab:hover {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(var(--accent-rgb), 0.12) 100%),
+    var(--surface-mute);
+}
+
+body.theme-dark[data-style="aero"] .ed-btn,
+body.theme-dark[data-style="aero"] .ed-btn-save {
+  border-color: rgba(255, 255, 255, 0.2);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 48%, rgba(var(--accent-rgb), 0.1) 50%, rgba(255, 255, 255, 0.07) 100%),
+    var(--surface-mute);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 5px rgba(0, 0, 0, 0.3);
+}
+
+body.theme-dark[data-style="aero"] .ed-btn:hover,
+body.theme-dark[data-style="aero"] .ed-btn-save:hover {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.08) 48%, rgba(var(--accent-rgb), 0.16) 50%, rgba(255, 255, 255, 0.1) 100%),
+    var(--hover-strong);
+  box-shadow:
+    0 0 10px rgba(var(--accent-rgb), 0.4),
+    0 3px 6px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+body.theme-dark[data-style="aero"] .ed-btn-main {
+  border-color: rgba(255, 255, 255, 0.35);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0.1) 48%, rgba(0, 0, 0, 0.2) 50%, rgba(255, 255, 255, 0.1) 100%),
+    var(--sand-dark);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0.5px rgba(255, 255, 255, 0.4);
+}
+
 /* ---------- Своё окно подтверждения ---------- */
 
 .ed-dialog {
   position: fixed;
   inset: 0;
-  z-index: 900;
+  z-index: 850;
   display: grid;
   place-items: center;
   padding: 20px;
@@ -1265,7 +1346,7 @@ body.no-motion .ed-dialog {
 
 .ed-glass-notice {
   display: none;
-  z-index: 901;
+  z-index: 860;
 }
 
 .ed-glass-notice.is-on {
@@ -1323,7 +1404,7 @@ body[data-style="material"] .ed-top {
 
 body[data-style="material"] .ed-nav {
   background: color-mix(in srgb, var(--surface-inset) 82%, var(--accent) 18%);
-  border-right-color: transparent;
+  border-bottom-color: transparent;
 }
 
 body[data-style="material"] .ed-tab,
@@ -1351,9 +1432,13 @@ body[data-style="material"] .ed-btn-main,
 body[data-style="material"] .ed-btn-save {
   border: 0;
   background: color-mix(in srgb, var(--surface-mute) 78%, var(--accent) 22%);
-  color: var(--text);
   min-height: 40px;
   padding-inline: 16px;
+}
+
+body[data-style="material"] .ed-btn:not(.ed-btn-danger),
+body[data-style="material"] .ed-btn-save {
+  color: var(--text);
 }
 
 body[data-style="material"] .ed-btn:hover,
@@ -1387,4 +1472,11 @@ body[data-style="material"] .ed-textarea:focus {
   border-bottom-color: var(--sand-accent);
   outline: none;
   box-shadow: 0 2px 0 var(--sand-accent);
+}
+
+body[data-style="material"] .ed-save-list {
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-paper) 82%, var(--accent) 18%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }

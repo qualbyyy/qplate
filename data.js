@@ -16,7 +16,7 @@ window.DATA = {
       title: "qplate — рабочий стол в браузере",
       description: "Окна, заметки, музыка, файлы и терминал прямо в браузере. Без сборки и зависимостей.",
       image: "assets/preview.png",
-      url: "https://qualbyy.github.io/qplate/"
+      url: ""
     }
   },
 
@@ -261,7 +261,7 @@ window.DATA = {
     { id: "style", type: "select", group: "вид", label: "стиль интерфейса", hint: "оболочка окон и дока; ключевой цвет не меняется", value: "desktop", options: [["desktop", "по умолчанию"], ["material", "material design"], ["win98", "windows 98"], ["aero", "aero · windows 7"], ["hypr", "hyprland · минимализм"], ["glass", "liquid glass · жидкое стекло"]] },
     { id: "glare", type: "toggle", group: "вид", label: "блик за курсором", hint: "световой отблеск стекла (liquid glass)", value: true, only: "glass" },
     { id: "sounds", type: "toggle", group: "вид", label: "звуки интерфейса", hint: "ретро-щелчки окон и кнопок (win98 / aero / стекло)", value: false },
-    { id: "hints", type: "toggle", group: "вид", label: "подсказки хоткеев", hint: "тонкая строка снизу, только в hyprland", value: true },
+    { id: "hints", type: "toggle", group: "вид", label: "подсказки хоткеев", hint: "тонкая строка снизу, только в hyprland", value: true, only: "hypr" },
     { id: "hintsize", type: "number", group: "вид", label: "размер подсказок hypr, точек", hint: "ползунок виден только при стиле hyprland", value: 10, min: 8, max: 16, only: "hypr" },
     { id: "dock", type: "toggle", group: "док", label: "док", hint: "показывать панель приложений на краю экрана", value: true },
     { id: "dockmode", type: "select", group: "док", label: "режим дока", hint: "плавающий или прикреплённый к краю экрана во всю длину", value: "float", options: [["float", "плавающий"], ["iphone", "прикрепленный"]] },
@@ -271,7 +271,7 @@ window.DATA = {
     { id: "clock", type: "toggle", group: "рабочий стол", label: "часы", hint: "время и дата на рабочем столе", value: true },
     { id: "clockpos", type: "select", group: "рабочий стол", label: "где часы", hint: "угол, центр или своё место", value: "tr", options: [["tl", "слева сверху"], ["tc", "сверху по центру"], ["tr", "справа сверху"], ["bl", "слева снизу"], ["bc", "снизу по центру"], ["br", "справа снизу"], ["center", "по центру"], ["custom", "своё место"]] },
     { id: "clocksize", type: "select", group: "рабочий стол", label: "размер часов", hint: "насколько крупно время", value: "m", options: [["s", "мелкие"], ["m", "обычные"], ["l", "крупные"], ["xl", "очень крупные"], ["custom", "своё"]] },
-    { id: "clockfont", type: "number", group: "рабочий стол", label: "свой размер часов, точек", hint: "работает при выборе «своё»", value: 34 },
+    { id: "clockfont", type: "number", group: "рабочий стол", label: "свой размер часов, точек", hint: "работает при выборе «своё»", value: 34, min: 10, max: 200 },
     { id: "positions", type: "toggle", group: "рабочий стол", label: "сохранять состояние", hint: "какие окна открыты и как они расставлены", value: true }
   ],
 

@@ -17,6 +17,21 @@
   const isMobile = () => window.innerWidth <= 768;
   const motionOn = () => !document.body.classList.contains("no-motion");
 
+  function safeUrl(raw) {
+    const str = String(raw || "").trim();
+    if (!str) return "";
+    if (/^(\/|\.\.?\/|#)/.test(str) && str.indexOf("//") !== 0) return str;
+    try {
+      const parsed = new URL(str, window.location.href);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "mailto:" || parsed.protocol === "tel:") {
+        return str;
+      }
+    } catch (err) {
+      return "";
+    }
+    return "";
+  }
+
   /* ---------- Цвета обложек ----------
      Каждая обложка получает свой отсвет и подложку,
      цвет берём прямо из картинки. */
@@ -231,7 +246,7 @@
           if (!svgText) return;
           const svgColors = parseColorsFromSvg(svgText);
           if (svgColors) {
-            coverColorCache.set(src, svgColors);
+            setCoverCache(src, svgColors);
             if (img.isConnected && img.closest) {
               const item = img.closest(".cf-item");
               if (item) applyColorsToItem(item, svgColors);
@@ -244,6 +259,14 @@
     return hashColorFallback(src || "music");
   }
 
+  function setCoverCache(src, colors) {
+    if (coverColorCache.size >= 64) {
+      const first = coverColorCache.keys().next().value;
+      if (first !== undefined) coverColorCache.delete(first);
+    }
+    coverColorCache.set(src, colors);
+  }
+
   function paintCoverColors(item, art) {
     const src = art.currentSrc || art.getAttribute("src") || art.src || "";
     if (!src) return;
@@ -251,7 +274,7 @@
     let colors = coverColorCache.get(src);
     if (!colors) {
       colors = coverColors(art);
-      if (colors) coverColorCache.set(src, colors);
+      if (colors) setCoverCache(src, colors);
     }
     if (colors) {
       applyColorsToItem(item, colors);
@@ -275,15 +298,6 @@
 
   function user() {
     return (DATA.meta && DATA.meta.user) || "you";
-  }
-
-  /* Возвращает svg-иконку приложения из DATA.icons. */
-  function appIcon(key, className) {
-    const icons = DATA.icons || {};
-    const wrap = make("span", className || "app-icon");
-    wrap.setAttribute("aria-hidden", "true");
-    wrap.innerHTML = icons[key] || "";
-    return wrap;
   }
 
   /* Показывает содержимое в одном из двух режимов: текст или html. */
@@ -321,8 +335,10 @@
       const list = make("div", "content-links");
       links.forEach(function (link) {
         if (!link || !link.url) return;
+        const href = safeUrl(link.url);
+        if (!href) return;
         const a = make("a", "content-link", link.label || link.url);
-        a.href = link.url;
+        a.href = href;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
         list.appendChild(a);
@@ -340,7 +356,7 @@
   function renderTerminal(body, cfg, ctx) {
     const data = DATA.terminal || {};
     const paths = data.paths || {};
-    const eggs = Array.isArray(data.terminal && data.terminal.easterEggs) ? data.terminal.easterEggs : [];
+    const eggs = Array.isArray(data.easterEggs) ? data.easterEggs : [];
 
     const commands = Object.keys(paths).map(function (key) {
       return Object.assign({ id: key }, paths[key]);
@@ -411,20 +427,8 @@
     app.appendChild(quickLine);
 
     const output = make("div", "terminal-output");
+    output.setAttribute("aria-live", "polite");
     app.appendChild(output);
-
-    function iconButton(id, label) {
-      const btn = make("button", "nav-icon-btn");
-      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3.5V9h-5.5"/></svg>';
-      btn.type = "button";
-      btn.title = label;
-      btn.setAttribute("aria-label", label);
-      btn.appendChild(make("span", null, label));
-      btn.addEventListener("click", function () {
-        run(id);
-      });
-      return btn;
-    }
 
     const inputRow = make("div", "interactive-line");
     inputRow.appendChild(promptNode(user(), "~"));
@@ -473,7 +477,9 @@
     function helpText() {
       const rows = commands.map(function (command) {
         const desc = command.desc || "cat ./" + (command.file || command.id);
-        return "  - " + (command.id + "          ").slice(0, 11) + ": " + desc;
+        const idText = String(command.id || "");
+        const padded = idText.length < 11 ? idText + " ".repeat(11 - idText.length) : idText;
+        return "  - " + padded + ": " + desc;
       });
 
       rows.push("  - all        : показать все разделы");
@@ -511,7 +517,10 @@
         text: function (value) { return String(value === undefined ? "" : value); },
         open: function (id) { ctx.open(id); },
         close: function (id) { ctx.close(id); },
-        link: function (url) { window.open(url, "_blank", "noopener"); },
+        link: function (url) {
+          const href = safeUrl(url);
+          if (href) window.open(href, "_blank", "noopener,noreferrer");
+        },
         data: DATA
       };
 
@@ -532,7 +541,8 @@
       }
 
       if (action === "link" && command.url) {
-        window.open(command.url, "_blank", "noopener");
+        const href = safeUrl(command.url);
+        if (href) window.open(href, "_blank", "noopener,noreferrer");
         return;
       }
 
@@ -591,7 +601,7 @@
       }
 
       const found = commands.filter(function (item) {
-        return item.id === command;
+        return String(item.id || "").toLowerCase() === command;
       })[0];
 
       if (found) {
@@ -600,7 +610,7 @@
       }
 
       const egg = eggs.filter(function (item) {
-        return item.id === command;
+        return String(item.id || "").toLowerCase() === command;
       })[0];
 
       if (egg) {
@@ -617,12 +627,24 @@
       input.value = "";
     });
 
+    let focusTimer = null;
+
     return {
       onOpen: function () {
         if (isMobile()) return;
-        window.setTimeout(function () {
-          input.focus({ preventScroll: true });
+        window.clearTimeout(focusTimer);
+        focusTimer = window.setTimeout(function () {
+          focusTimer = null;
+          if (input.isConnected) input.focus({ preventScroll: true });
         }, 40);
+      },
+      onHide: function () {
+        window.clearTimeout(focusTimer);
+        focusTimer = null;
+      },
+      onDestroy: function () {
+        window.clearTimeout(focusTimer);
+        focusTimer = null;
       }
     };
   }
@@ -810,7 +832,9 @@
 
     function fileKind(file) {
       if (file.kind && KINDS[file.kind]) return file.kind;
-      const ext = String(file.name || "").split(".").pop().toLowerCase();
+      const name = String(file.name || "");
+      const dot = name.lastIndexOf(".");
+      const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
       if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"].indexOf(ext) >= 0) return "image";
       if (["mp3", "wav", "ogg", "m4a", "aac", "flac"].indexOf(ext) >= 0) return "audio";
       if (ext === "pdf") return "pdf";
@@ -845,6 +869,16 @@
     let blobUrl = "";
     let viewToken = 0;
     let bigEl = null;
+    let onBigKey = null;
+
+    function stopMediaIn(root) {
+      if (!root) return;
+      root.querySelectorAll("audio, video").forEach(function (media) {
+        media.pause();
+        media.removeAttribute("src");
+        media.load();
+      });
+    }
 
     function releaseBlob() {
       if (blobUrl) {
@@ -854,7 +888,14 @@
     }
 
     function hideBig() {
-      if (bigEl && bigEl.parentNode) bigEl.parentNode.removeChild(bigEl);
+      if (onBigKey) {
+        document.removeEventListener("keydown", onBigKey, true);
+        onBigKey = null;
+      }
+      if (bigEl) {
+        stopMediaIn(bigEl);
+        if (bigEl.parentNode) bigEl.parentNode.removeChild(bigEl);
+      }
       bigEl = null;
     }
 
@@ -863,6 +904,9 @@
 
       const kind = fileKind(file);
       const box = make("div", "file-big");
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-label", file.name || "файл");
       const panel = make("div", "file-big-panel");
       const head = make("div", "file-big-head");
       head.appendChild(make("span", "file-big-name", file.name || "файл"));
@@ -901,13 +945,24 @@
         if (e.target === box) hideBig();
       });
 
-      app.appendChild(box);
+      onBigKey = function (e) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          hideBig();
+        }
+      };
+      document.addEventListener("keydown", onBigKey, true);
+
+      document.body.appendChild(box);
       bigEl = box;
+      close.focus();
     }
 
     function hidePreview() {
       viewToken++;
       hideBig();
+      stopMediaIn(previewBody);
       releaseBlob();
       preview.hidden = true;
       previewBody.innerHTML = "";
@@ -935,6 +990,8 @@
     function showFile(file) {
       const kind = fileKind(file);
       const token = ++viewToken;
+      hideBig();
+      stopMediaIn(previewBody);
       releaseBlob();
       previewName.textContent = file.name || "файл";
       previewBody.innerHTML = "";
@@ -956,7 +1013,14 @@
         previewBody.appendChild(box);
 
         if (file.src) {
-          fetch(file.src).then(function (response) { return response.blob(); }).then(function (blob) {
+          if (/^\s*(javascript:|data:text\/html)/i.test(file.src)) {
+            previewBody.appendChild(make("p", "empty-note", "не удалось открыть файл."));
+            return;
+          }
+          fetch(file.src).then(function (response) {
+            if (!response.ok) throw new Error("http " + response.status);
+            return response.blob();
+          }).then(function (blob) {
             if (token !== viewToken) return;
             blobUrl = URL.createObjectURL(blob);
             addActions(file, blobUrl);
@@ -976,9 +1040,24 @@
         return;
       }
 
-      fetch(src).then(function (response) { return response.blob(); }).then(function (blob) {
+      if (/^\s*(javascript:|data:text\/html)/i.test(src)) {
+        previewBody.appendChild(make("p", "empty-note", "не удалось открыть файл."));
+        return;
+      }
+
+      fetch(src).then(function (response) {
+        if (!response.ok) throw new Error("http " + response.status);
+        return response.blob();
+      }).then(function (blob) {
         if (token !== viewToken) return;
-        blobUrl = URL.createObjectURL(blob);
+        let finalBlob = blob;
+        if (kind === "pdf") {
+          if (blob.type && /html|javascript|xml/i.test(blob.type)) {
+            throw new Error("invalid pdf");
+          }
+          finalBlob = new Blob([blob], { type: "application/pdf" });
+        }
+        blobUrl = URL.createObjectURL(finalBlob);
 
         if (kind === "image") {
           const img = make("img", "file-preview-image");
@@ -1077,15 +1156,6 @@
 
     previewClose.addEventListener("click", hidePreview);
 
-    const cleanup = new MutationObserver(function () {
-      if (!document.body.contains(app)) {
-        viewToken++;
-        releaseBlob();
-        cleanup.disconnect();
-      }
-    });
-    cleanup.observe(document.body, { childList: true, subtree: true });
-
     render();
 
     return {
@@ -1093,10 +1163,7 @@
         hidePreview();
       },
       onDestroy: function () {
-        viewToken++;
-        hideBig();
-        releaseBlob();
-        cleanup.disconnect();
+        hidePreview();
       }
     };
   }
@@ -1214,7 +1281,7 @@
       if (e.target === lightbox) closeLightbox();
     });
 
-    document.addEventListener("keydown", function (e) {
+    function onPhotoKey(e) {
       if (lightbox.hidden) return;
 
       if (e.key === "Escape") {
@@ -1226,7 +1293,17 @@
         e.preventDefault();
         step(1);
       }
-    });
+    }
+
+    document.addEventListener("keydown", onPhotoKey);
+
+    return {
+      onHide: closeLightbox,
+      onDestroy: function () {
+        closeLightbox();
+        document.removeEventListener("keydown", onPhotoKey);
+      }
+    };
   }
 
   /* ==========================================================
@@ -1249,6 +1326,22 @@
     const AUTO_A = [[96, 150, 196], [104, 168, 116], [156, 122, 196], [200, 132, 96]];
     const AUTO_B = [[52, 92, 132], [58, 108, 72], [96, 68, 130], [130, 74, 48]];
 
+    function setImageSrc(img, url) {
+      img.dataset.wantedSrc = url || "";
+      delete img.dataset.corsRetry;
+      if (!url) {
+        img.removeAttribute("crossorigin");
+        img.removeAttribute("src");
+        return;
+      }
+      if (window.location.protocol !== "file:" && /^https?:\/\//i.test(url)) {
+        img.crossOrigin = "anonymous";
+      } else {
+        img.removeAttribute("crossorigin");
+      }
+      img.src = url;
+    }
+
     const coverflow = make("div", "music-coverflow");
     const stage = make("div", "music-coverflow-stage");
 
@@ -1262,7 +1355,6 @@
       const art = make("img", "cf-art");
       if (track.coverMode === "accent") art.classList.add("is-accent");
       art.alt = "";
-      art.crossOrigin = "anonymous";
       if (auto) {
         item.classList.add("cf-auto");
         art.classList.add("is-generated");
@@ -1273,7 +1365,7 @@
         art.addEventListener("load", function () {
           paintCoverColors(item, art);
         });
-        art.src = track.cover || "";
+        setImageSrc(art, track.cover || "");
         if (art.complete && art.naturalWidth) paintCoverColors(item, art);
         if (art.decode) {
           art.decode().then(function () {
@@ -1282,6 +1374,12 @@
         }
       }
       art.addEventListener("error", function () {
+        if (art.hasAttribute("crossorigin") && art.dataset.corsRetry !== "1" && art.dataset.wantedSrc) {
+          art.dataset.corsRetry = "1";
+          art.removeAttribute("crossorigin");
+          art.src = art.dataset.wantedSrc;
+          return;
+        }
         art.classList.remove("is-missing");
         art.classList.add("is-generated");
         art.removeAttribute("src");
@@ -1318,13 +1416,17 @@
     single.appendChild(back);
 
     const cover = make("img", "music-cover");
-    cover.crossOrigin = "anonymous";
-    if (tracks[0] && tracks[0].cover) cover.src = tracks[0].cover;
     cover.alt = (tracks[0] && tracks[0].title) || "обложка трека";
     cover.addEventListener("load", function () {
       paintCoverColors(single, cover);
     });
     cover.addEventListener("error", function () {
+      if (cover.hasAttribute("crossorigin") && cover.dataset.corsRetry !== "1" && cover.dataset.wantedSrc) {
+        cover.dataset.corsRetry = "1";
+        cover.removeAttribute("crossorigin");
+        cover.src = cover.dataset.wantedSrc;
+        return;
+      }
       cover.classList.remove("is-missing");
       cover.classList.add("is-generated");
       cover.removeAttribute("src");
@@ -1379,7 +1481,8 @@
     single.appendChild(meta);
     single.appendChild(progress);
     single.appendChild(controls);
-    single.appendChild(make("div", "music-note", data.note || "звука нет — только визуальный прогресс."));
+    const noteEl = make("div", "music-note", data.note || "звука нет — только визуальный прогресс.");
+    single.appendChild(noteEl);
     app.appendChild(single);
     body.appendChild(app);
 
@@ -1444,27 +1547,30 @@
       return Math.max(1, (track && track.seconds) || 1);
     }
 
+    let paintedCover = null;
+
     function paint() {
       const track = tracks[current];
       const duration = trackLength(track);
       const percent = Math.min(1000, Math.round((elapsed / duration) * 1000));
+      const nextCover = track.cover || "";
 
       trackTitle.textContent = track.title || "без названия";
       trackArtist.textContent = track.artist || "неизвестный исполнитель";
-      cover.classList.remove("is-missing");
-      if (track.cover) {
-        cover.src = track.cover;
-      } else {
-        cover.removeAttribute("src");
+      noteEl.hidden = !!track.src;
+      if (nextCover !== paintedCover) {
+        paintedCover = nextCover;
+        cover.classList.remove("is-missing");
+        setImageSrc(cover, nextCover);
+        cover.classList.toggle("is-generated", !nextCover);
       }
-      cover.classList.toggle("is-generated", !track.cover);
-      if (!track.cover) {
+      if (!nextCover) {
         const palette = current % 4;
         single.style.setProperty("--cf-a", AUTO_A[palette].join(", "));
         single.style.setProperty("--cf-b", AUTO_B[palette].join(", "));
       }
       cover.alt = (track.title || "трек") + " — " + (track.artist || "");
-      if (cover.complete && cover.naturalWidth) {
+      if (nextCover && cover.complete && cover.naturalWidth) {
         paintCoverColors(single, cover);
       }
       range.value = String(percent);
@@ -1494,6 +1600,10 @@
 
       timer = window.setInterval(function () {
         if (!playing) return;
+        if (tracks[current] && tracks[current].src) {
+          stopTimer();
+          return;
+        }
 
         const now = Date.now();
         elapsed += (now - lastTick) / 1000;
@@ -1502,8 +1612,8 @@
         const duration = trackLength(tracks[current]);
 
         if (elapsed >= duration) {
-          elapsed = 0;
-          current = (current + 1) % tracks.length;
+          selectTrack(current + 1, true);
+          return;
         }
 
         paint();
@@ -1511,6 +1621,7 @@
     }
 
     function pause() {
+      if (audio && !audio.paused) audio.pause();
       playing = false;
       stopTimer();
       paint();
@@ -1533,28 +1644,33 @@
       current = (index + tracks.length) % tracks.length;
       elapsed = 0;
       stopTimer();
+      playing = false;
 
       if (audio) {
         audio.pause();
         if (tracks[current].src) {
           audio.src = tracks[current].src;
-          if (autoplay) audio.play().catch(function () {});
         } else {
           audio.removeAttribute("src");
+          audio.load();
+        }
+      }
+
+      if (autoplay) {
+        if (tracks[current].src && audio) {
+          audio.play().catch(function () {
+            playing = false;
+            paint();
+          });
+        } else {
+          playing = true;
+          lastTick = Date.now();
+          startTimer();
         }
       }
 
       paint();
       centerActive(true);
-
-      if (autoplay) {
-        playing = true;
-        if (!tracks[current].src) {
-          lastTick = Date.now();
-          startTimer();
-        }
-        paint();
-      }
     }
 
     const audio = document.createElement("audio");
@@ -1562,23 +1678,25 @@
     if (tracks[0] && tracks[0].src) audio.src = tracks[0].src;
 
     audio.addEventListener("timeupdate", function () {
+      if (!tracks[current] || !tracks[current].src) return;
       if (audio.duration > 0) elapsed = audio.currentTime;
       paint();
     });
 
     audio.addEventListener("ended", function () {
-      current = (current + 1) % tracks.length;
-      elapsed = 0;
-      selectTrack(current, true);
+      if (!tracks[current] || !tracks[current].src) return;
+      selectTrack(current + 1, true);
     });
 
     audio.addEventListener("play", function () {
+      if (!tracks[current] || !tracks[current].src) return;
       playing = true;
       lastTick = Date.now();
       paint();
     });
 
     audio.addEventListener("pause", function () {
+      if (!tracks[current] || !tracks[current].src) return;
       playing = false;
       paint();
     });
@@ -1666,7 +1784,7 @@
       updateCoverflowSize();
       centerActive(false);
     });
-    window.setTimeout(function () {
+    const initTimer = window.setTimeout(function () {
       updateCoverflowSize();
       centerActive(false);
     }, 60);
@@ -1675,6 +1793,13 @@
       onHide: pause,
       onDestroy: function () {
         pause();
+        window.clearTimeout(scrollTimeout);
+        window.clearTimeout(initTimer);
+        if (audio) {
+          audio.pause();
+          audio.removeAttribute("src");
+          audio.load();
+        }
         document.removeEventListener("keydown", onMusicKey);
         if (ro) ro.disconnect();
         else window.removeEventListener("resize", updateCoverflowSize);
@@ -1770,26 +1895,37 @@
 
     function shrinkWallpaper(file, done) {
       const reader = new FileReader();
+      reader.onerror = function () {
+        done("");
+      };
       reader.onload = function () {
+        const result = String(reader.result || "");
+        const mime = String((file && file.type) || "").toLowerCase();
+        if (mime === "image/svg+xml" || mime === "image/gif" || /^data:image\/(svg\+xml|gif)/i.test(result)) {
+          done(result);
+          return;
+        }
         const img = new Image();
         img.onload = function () {
-          const maxW = 1920;
-          const maxH = 1200;
-          const scale = Math.min(1, maxW / img.width, maxH / img.height);
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(img.width * scale));
-          canvas.height = Math.max(1, Math.round(img.height * scale));
-          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
           try {
+            const maxW = 1920;
+            const maxH = 1200;
+            const scale = Math.min(1, maxW / img.width, maxH / img.height);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const canvasCtx = canvas.getContext("2d");
+            if (!canvasCtx || !img.width || !img.height) throw new Error("canvas");
+            canvasCtx.drawImage(img, 0, 0, canvas.width, canvas.height);
             done(canvas.toDataURL("image/jpeg", 0.82));
           } catch (err) {
-            done(String(reader.result));
+            done(result);
           }
         };
         img.onerror = function () {
-          done(String(reader.result));
+          done(result);
         };
-        img.src = String(reader.result);
+        img.src = result;
       };
       reader.readAsDataURL(file);
     }
@@ -1812,6 +1948,7 @@
         input.max = String(max);
         input.step = "1";
         input.value = String(Number(currentSettings[item.id]) || (Number.isFinite(fallback) ? fallback : min));
+        input.setAttribute("aria-label", item.label || item.id);
 
         input.addEventListener("input", function () {
           const parsed = parseInt(input.value, 10);
@@ -1827,6 +1964,7 @@
       if (item.type === "select") {
         const locked = Array.isArray(item.locked) ? item.locked : [];
         const select = make("select", "setting-select");
+        select.setAttribute("aria-label", item.label || item.id);
         let first = "";
         (item.options || []).forEach(function (pair) {
           if (locked.indexOf(pair[0]) >= 0) return;
@@ -1838,8 +1976,6 @@
         });
         if (locked.indexOf(currentSettings[item.id]) >= 0 && first) {
           select.value = first;
-          ctx.applySetting(item.id, first);
-          currentSettings = ctx.getSettings();
         }
         select.addEventListener("change", function () {
           ctx.applySetting(item.id, select.value);
@@ -1854,6 +1990,7 @@
 
         const locked = Array.isArray(item.locked) ? item.locked : [];
         const select = make("select", "setting-select");
+        select.setAttribute("aria-label", item.label || item.id);
         let first = "";
         (item.options || []).forEach(function (pair) {
           if (locked.indexOf(pair[0]) >= 0) return;
@@ -1873,8 +2010,6 @@
 
         if (locked.indexOf(currentSettings[item.id]) >= 0 && first) {
           select.value = first;
-          ctx.applySetting(item.id, first);
-          currentSettings = ctx.getSettings();
         }
 
         const pick = make("button", "setting-pick", "выбрать файл");
@@ -1896,10 +2031,16 @@
             if (!file) return;
 
             shrinkWallpaper(file, function (data) {
+              if (!data) return;
               try {
                 localStorage.setItem("desktop-wallpaper-v1", data);
               } catch (err) {
-                text.querySelector(".setting-hint").textContent = "картинка не поместилась в память браузера — выбери поменьше";
+                let hintEl = text.querySelector(".setting-hint");
+                if (!hintEl) {
+                  hintEl = make("div", "setting-hint");
+                  text.appendChild(hintEl);
+                }
+                hintEl.textContent = "картинка не поместилась в память браузера — выбери поменьше";
                 return;
               }
               ctx.applySetting("wallpaper", "custom");
@@ -1977,17 +2118,28 @@
 
     const reset = make("button", "settings-reset", "сбросить настройки");
     reset.type = "button";
+    let resetArmed = false;
+    let resetTimer = null;
     reset.addEventListener("click", function () {
+      if (!resetArmed) {
+        resetArmed = true;
+        reset.textContent = "точно сбросить настройки?";
+        resetTimer = window.setTimeout(function () {
+          resetArmed = false;
+          reset.textContent = "сбросить настройки";
+        }, 4000);
+        return;
+      }
+      if (resetTimer) window.clearTimeout(resetTimer);
       [
         "desktop-settings-v1",
         "desktop-accent-v1",
         "desktop-accent-id-v1",
-        "desktop-theme-accent-v1",
         "desktop-wallpaper-v1",
-        "desktop-project-v1",
         "desktop-window-positions-v1",
         "desktop-window-state-v1",
-        "desktop-clock-pos-v1"
+        "desktop-clock-pos-v1",
+        "desktop-glass-warning-v1"
       ].forEach(function (key) {
         try {
           localStorage.removeItem(key);
@@ -2011,9 +2163,8 @@
      ========================================================== */
 
   function htmlToText(html) {
-    const holder = document.createElement("div");
-    holder.innerHTML = html || "";
-    return (holder.textContent || "").replace(/[ \t]+\n/g, "\n").trim();
+    const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+    return ((doc.body && doc.body.textContent) || "").replace(/[ \t]+\n/g, "\n").trim();
   }
 
   function renderPdf(body) {
@@ -2089,8 +2240,15 @@
 
     download.addEventListener("click", function () {
       const text = pages.map(function (page, index) {
-        const body = page.text !== undefined ? page.text : htmlToText(page.html);
-        return (page.title || "страница " + (index + 1)) + "\n" + body;
+        const useHtml = page.mode === "html" || (!page.mode && page.html && !page.text);
+        const parts = [useHtml ? htmlToText(page.html) : String(page.text || "")];
+        if (!useHtml && Array.isArray(page.links) && page.links.length) {
+          const linkLines = page.links
+            .filter(function (l) { return l && (l.url || l.label); })
+            .map(function (l) { return (l.label ? l.label + ": " : "") + (l.url || ""); });
+          if (linkLines.length) parts.push(linkLines.join("\n"));
+        }
+        return (page.title || "страница " + (index + 1)) + "\n" + parts.filter(Boolean).join("\n\n");
       }).join("\n\n");
 
       const blob = new Blob([text], { type: "text/plain;charset=utf-8" });

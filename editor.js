@@ -21,8 +21,11 @@
   /* Предупреждение о liquid glass спрашиваем один раз за сессию. */
   let glassWarned = false;
   let glassNotice = null;
+  let glassPrevFocus = null;
   /* Вернуть прежний стиль, если пользователь отказался от стекла. */
   let revertGlass = null;
+  let glassAfterAccept = null;
+  let glassAfterDismiss = null;
 
   /* ---------- Мелкие помощники ---------- */
 
@@ -48,18 +51,78 @@
       .replace(/"/g, "&quot;");
   }
 
+  function sanitizeSvgSafe(raw) {
+    if (window.WindowManager && typeof WindowManager.sanitizeSvg === "function") {
+      return WindowManager.sanitizeSvg(raw);
+    }
+    const text = String(raw || "").trim();
+    if (!text) return "";
+    try {
+      const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+      if (doc.querySelector("parsererror")) return "";
+      const root = doc.documentElement;
+      if (!root || root.localName.toLowerCase() !== "svg") return "";
+      const blocked = { script: 1, foreignobject: 1, iframe: 1, object: 1, embed: 1, style: 1 };
+      [root].concat(Array.from(root.querySelectorAll("*"))).forEach(function (node) {
+        if (!node.parentNode && node !== root) return;
+        if (node !== root && blocked[node.localName.toLowerCase()]) {
+          node.remove();
+          return;
+        }
+        Array.from(node.attributes).forEach(function (attr) {
+          const name = attr.name.toLowerCase();
+          if (name.indexOf("on") === 0) {
+            node.removeAttribute(attr.name);
+            return;
+          }
+          if (name === "href" || name === "xlink:href") {
+            const val = String(attr.value || "").trim();
+            if (!/^(#|data:image\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+)$/i.test(val)) {
+              node.removeAttribute(attr.name);
+            }
+          }
+        });
+      });
+      return new XMLSerializer().serializeToString(root);
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function normalizeTerminalPaths(paths) {
+    if (!paths || typeof paths !== "object") return {};
+    Object.keys(paths).forEach(function (key) {
+      const cmd = paths[key];
+      if (!cmd || typeof cmd !== "object") return;
+      if (cmd.mode !== "text" && cmd.mode !== "html") {
+        cmd.mode = cmd.html && cmd.text === undefined ? "html" : "text";
+      }
+    });
+    return paths;
+  }
+
   function queueSave() {
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(saveDraft, 350);
   }
 
   function saveDraft() {
+    window.clearTimeout(saveTimer);
+    saveTimer = null;
     try {
       localStorage.setItem(STORE, JSON.stringify(draft));
+      return true;
     } catch (err) {
-      setStatus("не удалось сохранить черновик в браузере", "err");
+      setStatus("не удалось сохранить черновик в браузере (возможно, переполнена память)", "err");
+      return false;
     }
   }
+
+  function flushSave() {
+    if (saveTimer) saveDraft();
+  }
+
+  window.addEventListener("pagehide", flushSave);
 
   function setStatus(text, kind) {
     if (!bodyRef) return;
@@ -102,6 +165,7 @@
     reloadBtn.style.padding = "2px 8px";
     reloadBtn.style.fontSize = "11px";
     reloadBtn.addEventListener("click", function () {
+      flushSave();
       window.location.reload();
     });
 
@@ -133,13 +197,17 @@
      блокируются, и кнопки молча ничего не делают. */
   function edConfirm(message, opts) {
     const options = opts || {};
+    const prevFocus = document.activeElement;
     return new Promise(function (resolve) {
       const overlay = el("div", "ed-dialog");
       overlay.setAttribute("role", "dialog");
       overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-labelledby", "ed-dialog-title");
 
       const card = el("div", "ed-dialog-card");
-      card.appendChild(el("div", "ed-dialog-title", options.title || "подтверждение"));
+      const titleEl = el("div", "ed-dialog-title", options.title || "подтверждение");
+      titleEl.id = "ed-dialog-title";
+      card.appendChild(titleEl);
       card.appendChild(el("div", "ed-dialog-text", message));
 
       const row = el("div", "ed-dialog-actions");
@@ -155,16 +223,20 @@
         done = true;
         document.removeEventListener("keydown", onKey, true);
         overlay.remove();
+        if (prevFocus && typeof prevFocus.focus === "function" && prevFocus.isConnected) {
+          prevFocus.focus();
+        }
         resolve(result);
       }
 
       function onKey(ev) {
         if (ev.key === "Escape") {
           ev.preventDefault();
+          ev.stopPropagation();
           finish(false);
-        } else if (ev.key === "Enter") {
+        } else if (ev.key === "Tab") {
           ev.preventDefault();
-          finish(true);
+          (document.activeElement === ok ? cancel : ok).focus();
         }
       }
 
@@ -222,7 +294,7 @@
           title: (s.meta && s.meta.preview && s.meta.preview.title) || "",
           description: (s.meta && s.meta.preview && s.meta.preview.description) || "",
           image: (s.meta && s.meta.preview && s.meta.preview.image) || "assets/preview.png",
-          url: (s.meta && s.meta.preview && s.meta.preview.url) || "https://qualbyy.github.io/qplate/"
+          url: (s.meta && s.meta.preview && s.meta.preview.url) || ""
         }
       },
       notes: (Array.isArray(s.notes) ? s.notes : []).map(function (note) {
@@ -246,7 +318,7 @@
         })
       },
       terminal: {
-        paths: clone(terminal.paths || {}),
+        paths: normalizeTerminalPaths(clone(terminal.paths || {})),
         fastfetch: {
           ascii: terminal.ascii || "",
           fetchTitle: terminal.fetchTitle || "",
@@ -280,7 +352,8 @@
     if (!d.browser) d.browser = { tabs: [] };
     if (!Array.isArray(d.browser.tabs)) d.browser.tabs = [];
     if (!d.terminal) d.terminal = { paths: {} };
-    if (!d.terminal.paths) d.terminal.paths = {};
+    if (!d.terminal.paths || typeof d.terminal.paths !== "object") d.terminal.paths = {};
+    normalizeTerminalPaths(d.terminal.paths);
     if (!d.terminal.fastfetch) {
       const source = DATA.terminal || {};
       d.terminal.fastfetch = {
@@ -291,6 +364,11 @@
     }
     if (!Array.isArray(d.terminal.fastfetch.rows)) d.terminal.fastfetch.rows = [];
     if (!Array.isArray(d.windows)) d.windows = clone(DATA.windows || []);
+    d.windows = d.windows.filter(function (w) { return w && typeof w === "object"; });
+    if (!d.windows.some(function (w) { return w.type === "editor"; })) {
+      const origEditor = (ORIGINAL.windows || []).filter(function (w) { return w && w.type === "editor"; })[0];
+      d.windows.push(clone(origEditor || { id: "editor", type: "editor", title: "конструктор", label: "конструктор", iconKey: "editor", width: 860 }));
+    }
     if (!Array.isArray(d.settings)) d.settings = clone(DATA.settings || []);
     (DATA.settings || []).forEach(function (item) {
       if (!d.settings.some(function (s) { return s && s.id === item.id; })) d.settings.push(clone(item));
@@ -339,8 +417,12 @@
       rows: clone(draft.terminal.fastfetch.rows)
     });
     DATA.windows = clone(draft.windows);
+    if (!DATA.icons || typeof DATA.icons !== "object") DATA.icons = {};
     draft.windows.forEach(function (win) {
-      if (win.iconSvg && win.iconKey) DATA.icons[win.iconKey] = win.iconSvg;
+      if (win && win.iconSvg && win.iconKey) {
+        const clean = sanitizeSvgSafe(win.iconSvg);
+        if (clean) DATA.icons[win.iconKey] = clean;
+      }
     });
     DATA.photos = clone(draft.photos);
     DATA.files = clone(draft.files);
@@ -350,29 +432,36 @@
   }
 
   function applyDraft(force) {
-    if (!force && glassSelected() && !isGlassLive() && !glassWarned) {
-      const previous = currentStyleValue();
-      /* «Сохранить сайт» сперва зовёт commit(): отказ возвращает прежний стиль. */
-      revertGlass = function () {
-        const list = (draft.settings || []).concat((DATA.settings || []).filter(function (live) {
-          return live && live.id === "style";
-        }));
-        const seen = [];
-        list.forEach(function (item) {
-          if (!item || item.id !== "style" || seen.indexOf(item) >= 0) return;
-          seen.push(item);
-          item.value = previous;
-        });
-        saveDraft();
-      };
-      showGlassWarning();
-      return Promise.resolve(false);
+    if (!force && glassSelected() && !isGlassLive() && !isGlassConfirmed()) {
+      return new Promise(function (resolve) {
+        const previous = currentStyleValue();
+        /* «Сохранить сайт» сперва зовёт commit(): отказ возвращает прежний стиль. */
+        revertGlass = function () {
+          const list = (draft.settings || []).concat((DATA.settings || []).filter(function (live) {
+            return live && live.id === "style";
+          }));
+          const seen = [];
+          list.forEach(function (item) {
+            if (!item || item.id !== "style" || seen.indexOf(item) >= 0) return;
+            seen.push(item);
+            item.value = previous;
+          });
+          saveDraft();
+        };
+        glassAfterAccept = function () {
+          applyDraft(false).then(resolve);
+        };
+        glassAfterDismiss = function () {
+          resolve(false);
+        };
+        showGlassWarning();
+      });
     }
 
     commit();
-    saveDraft();
+    const saved = saveDraft();
     if (window.WindowManager && WindowManager.sync) WindowManager.sync(force);
-    setStatus("применено: сайт обновился", "ok");
+    if (saved) setStatus("применено: сайт обновился", "ok");
     return Promise.resolve(true);
   }
 
@@ -401,11 +490,11 @@
       localStorage.removeItem("desktop-settings-v1");
       localStorage.removeItem("desktop-accent-v1");
       localStorage.removeItem("desktop-accent-id-v1");
-      localStorage.removeItem("desktop-theme-accent-v1");
       localStorage.removeItem("desktop-wallpaper-v1");
       localStorage.removeItem("desktop-window-positions-v1");
       localStorage.removeItem("desktop-window-state-v1");
       localStorage.removeItem("desktop-clock-pos-v1");
+      localStorage.removeItem("desktop-glass-warning-v1");
     } catch (err) {
       /* хранилище может быть недоступно */
     }
@@ -437,29 +526,57 @@
     });
   }
 
+  function isGlassConfirmed() {
+    return glassWarned || (window.WindowManager && window.WindowManager.isGlassAllowed && window.WindowManager.isGlassAllowed());
+  }
+
+  function onGlassKey(ev) {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      dismissGlassWarning();
+    }
+  }
+
   function showGlassWarning() {
-    if (!glassNotice) return;
+    if (!glassNotice) buildGlassNotice();
+    glassPrevFocus = document.activeElement;
     glassNotice.classList.add("is-on");
     glassNotice.setAttribute("aria-hidden", "false");
+    document.addEventListener("keydown", onGlassKey, true);
     const ok = glassNotice.querySelector(".ed-glass-notice-yes");
     if (ok) ok.focus();
   }
 
   /* Закрытие без согласия: стекло не включаем, стиль возвращается прежний. */
   function dismissGlassWarning() {
+    document.removeEventListener("keydown", onGlassKey, true);
     if (glassNotice) {
       glassNotice.classList.remove("is-on");
       glassNotice.setAttribute("aria-hidden", "true");
     }
+    const prev = glassPrevFocus;
+    glassPrevFocus = null;
     const undo = revertGlass;
+    const after = glassAfterDismiss;
     revertGlass = null;
+    glassAfterAccept = null;
+    glassAfterDismiss = null;
     if (typeof undo === "function") undo();
     renderSettingsTab();
+    if (prev && typeof prev.focus === "function" && prev.isConnected) prev.focus();
+    if (typeof after === "function") after();
   }
 
   function acceptGlass() {
+    document.removeEventListener("keydown", onGlassKey, true);
     glassWarned = true;
     revertGlass = null;
+    glassAfterDismiss = null;
+    const prev = glassPrevFocus;
+    glassPrevFocus = null;
+    const next = glassAfterAccept;
+    glassAfterAccept = null;
     /* Запоминаем согласие и для окна настроек: второй раз не спрашиваем. */
     if (window.WindowManager && window.WindowManager.allowGlass) window.WindowManager.allowGlass();
     if (glassNotice) {
@@ -467,7 +584,12 @@
       glassNotice.setAttribute("aria-hidden", "true");
     }
     renderSettingsTab();
-    setStatus("стиль liquid glass выбран: нажмите «применить»", "ok");
+    if (prev && typeof prev.focus === "function" && prev.isConnected) prev.focus();
+    if (typeof next === "function") {
+      next();
+    } else {
+      setStatus("стиль liquid glass выбран: нажмите «применить»", "ok");
+    }
   }
 
   /* Стиль, который сейчас показан на рабочем столе (или сохранён). */
@@ -504,8 +626,10 @@
     const title = el("div", "ed-dialog-title", "внимание: liquid glass");
     title.id = "ed-glass-notice-title";
     head.appendChild(title);
-    const close = el("button", "ed-mini", "закрыть");
+    const close = el("button", "ed-mini", "×");
     close.type = "button";
+    close.setAttribute("aria-label", "закрыть");
+    close.title = "закрыть";
     close.addEventListener("click", dismissGlassWarning);
     head.appendChild(close);
     card.appendChild(head);
@@ -529,13 +653,6 @@
       if (ev.target === overlay) dismissGlassWarning();
     });
 
-    overlay.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape") {
-        ev.preventDefault();
-        dismissGlassWarning();
-      }
-    });
-
     overlay.appendChild(card);
     document.body.appendChild(overlay);
     glassNotice = overlay;
@@ -545,6 +662,12 @@
   /* ---------- Поля формы ---------- */
 
   function shrinkImage(file, dataUrl, done) {
+    const mime = String((file && file.type) || "").toLowerCase();
+    if (mime === "image/svg+xml" || mime === "image/gif" || /^data:image\/(svg\+xml|gif)/i.test(dataUrl)) {
+      done(dataUrl);
+      return;
+    }
+
     if (file.size < 350 * 1024) {
       done(dataUrl);
       return;
@@ -552,13 +675,18 @@
 
     const img = new Image();
     img.onload = function () {
-      const max = 1400;
-      const scale = Math.min(1, max / Math.max(img.width, img.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
       try {
+        const max = 1400;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const canvasCtx = canvas.getContext("2d");
+        if (!canvasCtx || !img.width || !img.height) {
+          done(dataUrl);
+          return;
+        }
+        canvasCtx.drawImage(img, 0, 0, canvas.width, canvas.height);
         done(canvas.toDataURL("image/jpeg", 0.85));
       } catch (err) {
         done(dataUrl);
@@ -696,6 +824,10 @@
         reader.onerror = function () {
           setStatus("не удалось прочитать файл", "err");
           load.fail("не удалось прочитать файл");
+        };
+
+        reader.onabort = function () {
+          load.fail("чтение файла отменено");
         };
 
         if (isBinary) reader.readAsDataURL(file);
@@ -1499,7 +1631,6 @@
           try {
             localStorage.removeItem("desktop-accent-v1");
             localStorage.removeItem("desktop-accent-id-v1");
-            localStorage.removeItem("desktop-theme-accent-v1");
             localStorage.removeItem("desktop-wallpaper-v1");
             localStorage.removeItem("desktop-window-positions-v1");
             localStorage.removeItem("desktop-window-state-v1");
@@ -1516,7 +1647,13 @@
       const btn = el("button", "ed-btn", p.title);
       btn.type = "button";
       btn.title = p.desc + " · экспериментальная функция, может работать нестабильно";
-      btn.addEventListener("click", function () {
+      btn.addEventListener("click", async function () {
+        const sure = await edConfirm("применить пресет «" + p.title + "»? текущее содержимое и раскладка окон будут заменены.", {
+          title: "пресет сайта",
+          ok: "применить",
+          danger: false
+        });
+        if (!sure) return;
         noticeActive = true;
         let failed = null;
         try {
@@ -1555,6 +1692,10 @@
       draft.meta.preview.description = value;
     }, { multiline: true, rows: 2, hint: "одна-две строки, что это за сайт" }));
 
+    box.appendChild(field("адрес сайта (для превью)", draft.meta.preview.url, function (value) {
+      draft.meta.preview.url = value;
+    }, { placeholder: "https://username.github.io/site/", hint: "нужен мессенджерам, чтобы показывать картинку превью" }));
+
     box.appendChild(field("картинка (адрес)", draft.meta.preview.image, function (value) {
       draft.meta.preview.image = value;
     }, {
@@ -1562,7 +1703,7 @@
         accept: "image/*",
         apply: function (value) { draft.meta.preview.image = value; }
       },
-      hint: "по умолчанию assets/preview.png, ширину делай около 1200 px. адрес сайта подставится сам"
+      hint: "по умолчанию assets/preview.png, ширину делай около 1200 px"
     }));
 
     const image = document.createElement("img");
@@ -1617,7 +1758,9 @@
 
   function fileKind(node) {
     if (node.kind) return node.kind;
-    const ext = String(node.name || "").split(".").pop().toLowerCase();
+    const name = String(node.name || "");
+    const dot = name.lastIndexOf(".");
+    const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
     if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"].indexOf(ext) >= 0) return "image";
     if (["mp3", "wav", "ogg", "m4a", "aac", "flac"].indexOf(ext) >= 0) return "audio";
     if (ext === "pdf") return "pdf";
@@ -2142,7 +2285,7 @@
       const base = "cmd";
       let index = 1;
       while (paths[base + index]) index += 1;
-      paths[base + index] = { label: "новая команда", action: "text", text: "" };
+      paths[base + index] = { label: "новая команда", action: "text", mode: "text", text: "" };
       queueSave();
       renderPanel();
     });
@@ -2163,7 +2306,7 @@
       const row = el("div", "ed-app-row" + (win.type === "editor" ? " is-fixed" : ""));
 
       const icon = el("div", "ed-app-icon");
-      icon.innerHTML = (DATA.icons || {})[win.iconKey] || "";
+      icon.innerHTML = sanitizeSvgSafe((DATA.icons || {})[win.iconKey] || "");
       row.appendChild(icon);
 
       const info = el("div", "ed-app-info");
@@ -2327,11 +2470,22 @@
             let svg = String(reader.result || "");
             const isSvgText = file.name.toLowerCase().endsWith(".svg") || svg.indexOf("<svg") >= 0;
 
-            if (!isSvgText) {
+            if (isSvgText) {
+              svg = sanitizeSvgSafe(svg);
+              if (!svg) {
+                setStatus("файл svg не прошёл проверку", "err");
+                return;
+              }
+            } else {
+              if (!/^data:image\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(svg)) {
+                setStatus("неподдерживаемый формат иконки", "err");
+                return;
+              }
               svg = '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><image href="' +
                 svg + '" width="24" height="24" preserveAspectRatio="xMidYMid meet"/></svg>';
             }
 
+            if (!DATA.icons || typeof DATA.icons !== "object") DATA.icons = {};
             const key = (win.id || "app") + "-own";
             DATA.icons[key] = svg;
             win.iconKey = key;
@@ -2357,6 +2511,9 @@
         pageCard.style.marginTop = "8px";
         pageCard.style.paddingTop = "8px";
         pageCard.style.borderTop = "1px dashed var(--border)";
+        pageCard.appendChild(field("заголовок страницы", win.page.title, function (value) {
+          win.page.title = value;
+        }));
         pageCard.appendChild(el("span", "ed-label", "текст и содержимое приложения:"));
         pageCard.appendChild(contentEditor(win.page));
         fields.appendChild(pageCard);
@@ -2542,12 +2699,14 @@
         item.value = select.value;
         queueSave();
         /* Стекло тяжёлое: предупреждаем перед включением. */
-        if (item.id === "style" && select.value === "glass" && !glassWarned && !isGlassLive()) {
+        if (item.id === "style" && select.value === "glass" && !isGlassConfirmed() && !isGlassLive()) {
           const previous = currentStyleValue();
           revertGlass = function () {
             item.value = previous;
             saveDraft();
           };
+          glassAfterAccept = null;
+          glassAfterDismiss = null;
           showGlassWarning();
         }
       });
@@ -2574,11 +2733,21 @@
     }
 
     const onlyRow = el("div", "ed-row");
-    onlyRow.appendChild(el("span", "ed-label", "только при стиле hyprland"));
-    onlyRow.appendChild(stateButton(item.only === "hypr", "да", "нет", function (on) {
-      if (on) item.only = "hypr";
+    onlyRow.appendChild(el("span", "ed-label", "показывать только при стиле"));
+    const onlySelect = el("select", "ed-select");
+    onlySelect.setAttribute("aria-label", "показывать только при стиле");
+    [["", "всегда"], ["hypr", "только hyprland"], ["glass", "только liquid glass"]].forEach(function (pair) {
+      const opt = el("option", null, pair[1]);
+      opt.value = pair[0];
+      if ((item.only || "") === pair[0]) opt.selected = true;
+      onlySelect.appendChild(opt);
+    });
+    onlySelect.addEventListener("change", function () {
+      if (onlySelect.value) item.only = onlySelect.value;
       else delete item.only;
-    }));
+      queueSave();
+    });
+    onlyRow.appendChild(onlySelect);
     card.appendChild(onlyRow);
 
     const hideRow = el("div", "ed-row");
@@ -2624,17 +2793,22 @@
     const clearSettingsBtn = el("button", "ed-btn ed-btn-danger", "очистить сохранённые настройки");
     clearSettingsBtn.type = "button";
     clearSettingsBtn.title = "удалить сохранённые стили, тему и цвет из localStorage браузера";
-    clearSettingsBtn.addEventListener("click", function () {
+    clearSettingsBtn.addEventListener("click", async function () {
+      const sure = await edConfirm("удалить сохранённые тему, стиль, цвет и позиции окон? проект в конструкторе не пострадает.", {
+        title: "очистка настроек",
+        ok: "очистить",
+        danger: true
+      });
+      if (!sure) return;
       [
-        STORE,
         "desktop-settings-v1",
         "desktop-accent-v1",
         "desktop-accent-id-v1",
-        "desktop-theme-accent-v1",
         "desktop-wallpaper-v1",
         "desktop-window-positions-v1",
         "desktop-window-state-v1",
-        "desktop-clock-pos-v1"
+        "desktop-clock-pos-v1",
+        "desktop-glass-warning-v1"
       ].forEach(function (k) {
         try { localStorage.removeItem(k); } catch (e) {}
       });
@@ -2690,6 +2864,8 @@
       } else {
         revertGlass = null;
       }
+      glassAfterAccept = null;
+      glassAfterDismiss = null;
       showGlassWarning();
     });
     glassCard.appendChild(glassBtn);
@@ -2850,13 +3026,19 @@
     return "/* данные сайта, собраны конструктором */\nwindow.DATA = " + JSON.stringify(exportData(), null, 2) + ";\n";
   }
 
-  function buildIndexHtml() {
+  function buildIndexHtml(previewImageOverride) {
     const title = (DATA.meta && DATA.meta.title) || "рабочий стол";
     const preview = (DATA.meta && DATA.meta.preview) || {};
     const ogTitle = preview.title || title;
     const ogText = preview.description || "";
-    const ogImage = absoluteUrl(preview.image);
+    const rawPreviewImg = previewImageOverride !== undefined ? previewImageOverride : preview.image;
+    const ogImage = absoluteUrl(rawPreviewImg);
     const ogUrl = absoluteUrl(preview.url);
+    const themeSetting = (Array.isArray(DATA.settings) ? DATA.settings : []).filter(function (s) {
+      return s && s.id === "theme";
+    })[0];
+    const themeVal = themeSetting ? themeSetting.value : "dark";
+    const colorScheme = themeVal === "dark" ? "dark" : themeVal === "auto" ? "light dark" : "light";
     const head = [];
 
     if (ogText) head.push('  <meta name="description" content="' + esc(ogText) + '">');
@@ -2877,7 +3059,7 @@
       "<head>",
       '  <meta charset="UTF-8">',
       '  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">',
-      '  <meta name="color-scheme" content="light">',
+      '  <meta name="color-scheme" content="' + colorScheme + '">',
       "  <title>" + esc(title) + "</title>"
     ].concat(head, [
       '  <link rel="preconnect" href="https://fonts.googleapis.com">',
@@ -2889,7 +3071,6 @@
       "<body>",
       '  <main class="desktop" id="desktop" aria-label="рабочий стол"></main>',
       '  <nav class="side-dock" id="dock" aria-label="приложения"></nav>',
-      '  <svg id="liquid-glass-svg" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden;pointer-events:none;" aria-hidden="true"><defs><filter id="liquid-glass-filter" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%"><feImage result="dispMap" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" href="data:image/svg+xml,%3Csvg%20xmlns%3D\'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg\'%20viewBox%3D\'0%200%20100%20100\'%20preserveAspectRatio%3D\'none\'%3E%3Cdefs%3E%3ClinearGradient%20id%3D\'gx\'%20x1%3D\'0%25\'%20y1%3D\'0%25\'%20x2%3D\'100%25\'%20y2%3D\'0%25\'%3E%3Cstop%20offset%3D\'0%25\'%20stop-color%3D\'%23000\'%2F%3E%3Cstop%20offset%3D\'100%25\'%20stop-color%3D\'%23f00\'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D\'gy\'%20x1%3D\'0%25\'%20y1%3D\'0%25\'%20x2%3D\'0%25\'%20y2%3D\'100%25\'%3E%3Cstop%20offset%3D\'0%25\'%20stop-color%3D\'%23000\'%2F%3E%3Cstop%20offset%3D\'100%25\'%20stop-color%3D\'%230f0\'%2F%3E%3C%2FlinearGradient%3E%3Cfilter%20id%3D\'b\'%3E%3CfeGaussianBlur%20stdDeviation%3D\'7\'%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'url(%23gx)\'%20style%3D\'mix-blend-mode%3Ascreen\'%2F%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'url(%23gy)\'%20style%3D\'mix-blend-mode%3Ascreen\'%2F%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'%23808080\'%20filter%3D\'url(%23b)\'%2F%3E%3C%2Fsvg%3E"/><feDisplacementMap in="SourceGraphic" in2="dispMap" scale="-28" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg>',
       '  <script src="data.js"></script>',
       '  <script src="apps.js"></script>',
       '  <script src="shell.js"></script>',
@@ -2902,15 +3083,21 @@
   /* Картинка превью должна быть полным адресом, иначе мессенджеры её не увидят. */
   function absoluteUrl(value) {
     const text = String(value || "").trim();
-    if (!text) return "";
-    if (text.indexOf("data:") === 0 || /^https?:\/\//i.test(text)) return text;
-    let base = (DATA.meta && DATA.meta.preview && DATA.meta.preview.url) || "";
-    if (!/^https?:\/\//i.test(base)) base = location.href.split(/[?#]/)[0];
-    try {
-      return new URL(text, base).href;
-    } catch (err) {
-      return text;
+    if (!text || text.indexOf("data:") === 0) return "";
+    if (/^https?:\/\//i.test(text)) return text;
+    const base = String((DATA.meta && DATA.meta.preview && DATA.meta.preview.url) || "").trim();
+    if (/^https?:\/\//i.test(base)) {
+      try {
+        const parsed = new URL(base);
+        const host = parsed.hostname.toLowerCase();
+        if (host !== "localhost" && host !== "127.0.0.1" && host !== "0.0.0.0") {
+          return new URL(text, parsed.href).href;
+        }
+      } catch (err) {
+        return text;
+      }
     }
+    return text;
   }
 
   function buildReadme() {
@@ -3099,55 +3286,119 @@
     }, 1000);
   }
 
-  /* Картинка превью: локальный файл assets/preview.png (или другой из папки assets). */
-  async function previewAsset() {
-    const value = String((draft.meta.preview && draft.meta.preview.image) || "");
-    if (!/^assets\/[^/]+\.(png|jpe?g|webp|gif|svg)$/i.test(value)) return null;
-    try {
-      const response = await fetch(value + "?v=" + Date.now(), { cache: "no-store" });
-      if (!response.ok) return null;
-      return [value, await response.blob()];
-    } catch (err) {
-      return null;
+  function dataUrlToAsset(dataUrl, baseName) {
+    const m = /^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=]+)$/i.exec(String(dataUrl || "").trim());
+    if (!m) return null;
+    const rawExt = m[1].toLowerCase();
+    const ext = rawExt === "jpeg" ? "jpg" : rawExt;
+    const bin = atob(m[2]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    return {
+      path: "assets/" + baseName + "." + ext,
+      blob: new Blob([bytes], { type: "image/" + (ext === "jpg" ? "jpeg" : ext) })
+    };
+  }
+
+  /* Все локальные файлы из папки assets/, на которые ссылается экспортируемый сайт. */
+  async function collectLocalAssets(exportedData) {
+    const out = { files: [], previewImage: undefined };
+    const seen = new Set();
+    const paths = [];
+
+    function addPath(val) {
+      const p = String(val || "").trim();
+      if (!p || p.indexOf("..") >= 0) return;
+      if (!/^assets\/[^/\\]+\.(png|jpe?g|webp|gif|svg|mp3|ogg|wav|m4a|pdf)$/i.test(p)) return;
+      if (seen.has(p)) return;
+      seen.add(p);
+      paths.push(p);
     }
+
+    const d = exportedData || {};
+    const previewImg = d.meta && d.meta.preview && d.meta.preview.image;
+    if (previewImg && /^data:image\//i.test(previewImg)) {
+      const converted = dataUrlToAsset(previewImg, "preview");
+      if (converted) {
+        out.files.push([converted.path, converted.blob]);
+        out.previewImage = converted.path;
+      } else {
+        out.previewImage = "";
+      }
+    } else {
+      addPath(previewImg);
+    }
+
+    (Array.isArray(d.photos) ? d.photos : []).forEach(function (p) {
+      if (p && p.src) addPath(p.src);
+    });
+    const tracks = d.music && Array.isArray(d.music.tracks) ? d.music.tracks : [];
+    tracks.forEach(function (t) {
+      if (t && t.cover) addPath(t.cover);
+      if (t && t.src) addPath(t.src);
+    });
+    function walkFiles(node) {
+      if (!node || typeof node !== "object") return;
+      if (node.src) addPath(node.src);
+      if (Array.isArray(node.children)) node.children.forEach(walkFiles);
+    }
+    if (d.files && d.files.root) walkFiles(d.files.root);
+
+    for (let i = 0; i < paths.length; i += 1) {
+      try {
+        const response = await fetch(paths[i] + "?v=" + Date.now(), { cache: "no-store" });
+        if (response.ok) out.files.push([paths[i], await response.blob()]);
+      } catch (err) {
+        /* недоступный ассет пропускаем */
+      }
+    }
+
+    return out;
   }
 
   async function downloadFiles() {
     commit();
     saveDraft();
 
-    const files = [
-      ["index.html", buildIndexHtml()],
-      ["data.js", buildDataFile()]
-    ];
+    try {
+      const exported = exportData();
+      const assetPack = await collectLocalAssets(exported);
+      const files = [
+        ["index.html", buildIndexHtml(assetPack.previewImage)],
+        ["data.js", buildDataFile()]
+      ];
 
-    const sources = ["shell.css", "apps.css", "shell.js", "apps.js"];
-    const missing = [];
+      const sources = ["shell.css", "apps.css", "shell.js", "apps.js"];
+      const missing = [];
 
-    for (let i = 0; i < sources.length; i += 1) {
-      try {
-        const response = await fetch(sources[i] + "?v=" + Date.now(), { cache: "no-store" });
-        if (!response.ok) throw new Error("нет файла");
-        files.push([sources[i], await response.text()]);
-      } catch (err) {
-        missing.push(sources[i]);
+      for (let i = 0; i < sources.length; i += 1) {
+        try {
+          const response = await fetch(sources[i] + "?v=" + Date.now(), { cache: "no-store" });
+          if (!response.ok) throw new Error("нет файла");
+          files.push([sources[i], await response.text()]);
+        } catch (err) {
+          missing.push(sources[i]);
+        }
       }
+
+      files.push(["README.md", buildReadme()]);
+      files.push(["project.json", buildProjectFile()]);
+      files.push([".github/workflows/deploy.yml", buildDeployWorkflow()]);
+
+      assetPack.files.forEach(function (entry) {
+        files.push(entry);
+      });
+
+      if (missing.length) {
+        setStatus("не читаются " + missing.join(", ") + ": открой сайт через сервер и повтори", "err");
+        return;
+      }
+
+      downloadBlob("site.zip", await buildZip(files));
+      setStatus("скачан site.zip: распакуй и открой index.html", "ok");
+    } catch (err) {
+      setStatus("не получилось собрать архив: " + (err && err.message ? err.message : String(err)), "err");
     }
-
-    files.push(["README.md", buildReadme()]);
-    files.push(["project.json", buildProjectFile()]);
-    files.push([".github/workflows/deploy.yml", buildDeployWorkflow()]);
-
-    const asset = await previewAsset();
-    if (asset) files.push(asset);
-
-    if (missing.length) {
-      setStatus("не читаются " + missing.join(", ") + ": открой сайт через сервер и повтори", "err");
-      return;
-    }
-
-    downloadBlob("site.zip", buildZip(files));
-    setStatus("скачан site.zip: распакуй и открой index.html", "ok");
   }
 
   async function saveToFolder() {
@@ -3190,7 +3441,10 @@
         texts[sources[i]] = await response.text();
       }
 
-      await writeFile(folderHandle, "index.html", buildIndexHtml());
+      const exported = exportData();
+      const assetPack = await collectLocalAssets(exported);
+
+      await writeFile(folderHandle, "index.html", buildIndexHtml(assetPack.previewImage));
       await writeFile(folderHandle, "data.js", buildDataFile());
 
       for (let i = 0; i < sources.length; i += 1) {
@@ -3214,14 +3468,15 @@
         /* папка для картинок необязательна */
       }
 
-      const asset = await previewAsset();
-      if (asset) {
+      if (assetPack.files.length) {
         const assetsDir = await folderHandle.getDirectoryHandle("assets", { create: true });
-        const name = asset[0].replace(/^assets\//, "");
-        const fileHandle = await assetsDir.getFileHandle(name, { create: true });
-        const writable = await fileHandle.createWritable();
-        await writable.write(asset[1]);
-        await writable.close();
+        for (let i = 0; i < assetPack.files.length; i += 1) {
+          const name = assetPack.files[i][0].replace(/^assets\//, "");
+          const fileHandle = await assetsDir.getFileHandle(name, { create: true });
+          const writable = await fileHandle.createWritable();
+          await writable.write(assetPack.files[i][1]);
+          await writable.close();
+        }
       }
 
       setStatus("сайт сохранён в папку «" + folderHandle.name + "»", "ok");
@@ -3241,16 +3496,29 @@
       if (!file) return;
 
       const reader = new FileReader();
+      reader.onerror = function () {
+        setStatus("не получилось прочитать файл проекта", "err");
+      };
       reader.onload = function () {
         try {
           const parsed = JSON.parse(String(reader.result));
           const data = parsed && parsed.data ? parsed.data : parsed;
           if (!data || !Array.isArray(data.windows)) throw new Error("нет списка окон");
-          draft = draftFromData(data);
-          saveDraft();
-          commit();
-          if (window.WindowManager && WindowManager.sync) WindowManager.sync();
+          const nextDraft = normalizeDraft(draftFromData(data));
+          if (data.icons && typeof data.icons === "object") {
+            if (!DATA.icons || typeof DATA.icons !== "object") DATA.icons = {};
+            Object.keys(data.icons).forEach(function (k) {
+              const raw = data.icons[k];
+              if (typeof raw !== "string") return;
+              const clean = sanitizeSvgSafe(raw);
+              if (clean) DATA.icons[k] = clean;
+            });
+          }
+          draft = nextDraft;
           activeTab = "project";
+          commit();
+          saveDraft();
+          if (window.WindowManager && WindowManager.sync) WindowManager.sync();
           setStatus("проект открыт: «" + file.name + "»", "ok");
         } catch (err) {
           setStatus("файл не похож на проект", "err");
@@ -3268,8 +3536,12 @@
     bodyRef = body;
 
     if (!draft) draft = loadDraft();
+    if (!DATA.icons || typeof DATA.icons !== "object") DATA.icons = {};
     draft.windows.forEach(function (win) {
-      if (win.iconSvg && win.iconKey) DATA.icons[win.iconKey] = win.iconSvg;
+      if (win && win.iconSvg && win.iconKey) {
+        const clean = sanitizeSvgSafe(win.iconSvg);
+        if (clean) DATA.icons[win.iconKey] = clean;
+      }
     });
 
     const app = el("div", "app-editor");
@@ -3320,8 +3592,15 @@
     saveList.appendChild(zipItem);
     saveMenu.appendChild(saveList);
 
-    document.addEventListener("click", function (ev) {
+    function onOutsideClick(ev) {
       if (!saveMenu.contains(ev.target)) saveMenu.removeAttribute("open");
+    }
+    document.addEventListener("click", onOutsideClick);
+    saveMenu.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") {
+        saveMenu.removeAttribute("open");
+        saveToggle.focus();
+      }
     });
 
     const open = el("button", "ed-btn", "открыть проект");
@@ -3332,6 +3611,7 @@
     reloadBtn.type = "button";
     reloadBtn.title = "перезагрузить страницу сайта в браузере";
     reloadBtn.addEventListener("click", function () {
+      flushSave();
       window.location.reload();
     });
 
@@ -3364,6 +3644,12 @@
     body.appendChild(app);
 
     renderPanel();
+
+    return {
+      onDestroy: function () {
+        document.removeEventListener("click", onOutsideClick);
+      }
+    };
   }
 
   registry.editor = { render: renderEditor };

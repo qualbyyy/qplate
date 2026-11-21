@@ -20,6 +20,8 @@
 }
 
 .icon-btn {
+  min-width: 28px;
+  min-height: 28px;
   border: 1px solid transparent;
   display: inline-flex;
   align-items: center;
@@ -27,16 +29,21 @@
   background: transparent;
   color: var(--text-dim);
   border-radius: 4px;
-  padding: 2px 6px;
+  padding: 4px 6px;
   line-height: 1.4;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.icon-btn:hover:not(:disabled),
+.icon-btn:hover:not(:disabled) {
+  background: var(--sand-badge);
+  color: var(--text);
+}
+
 .icon-btn:focus-visible {
   background: var(--sand-badge);
   color: var(--text);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .icon-btn svg {
@@ -292,7 +299,6 @@
   font-family: var(--font-mono);
   font-size: 13.5px;
   width: 100%;
-  text-transform: lowercase;
 }
 
 .cmd-input::placeholder {
@@ -385,9 +391,9 @@ blockquote {
 }
 
 .content-link {
-  color: var(--accent);
+  color: var(--sand-dark);
   text-decoration: none;
-  border-bottom: 1px dashed var(--accent);
+  border-bottom: 1px dashed var(--sand-dark);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -455,7 +461,6 @@ blockquote {
   border-radius: 6px 6px 0 0;
   white-space: nowrap;
   font-family: var(--font-mono);
-  text-transform: lowercase;
   flex: none;
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -539,7 +544,6 @@ blockquote {
   gap: 10px;
   font-size: 10.5px;
   color: var(--text-dim);
-  text-transform: lowercase;
 }
 
 .browser-view::-webkit-scrollbar {
@@ -564,7 +568,6 @@ blockquote {
   font-size: 11px;
   letter-spacing: 0.08em;
   color: var(--prompt-user);
-  text-transform: lowercase;
 }
 
 .demo-title {
@@ -652,10 +655,11 @@ blockquote {
 }
 
 .breadcrumb {
+  min-height: 24px;
   border: none;
   background: transparent;
   color: var(--sand-dark);
-  padding: 2px 4px;
+  padding: 2px 6px;
   border-radius: 3px;
   font-family: var(--font-mono);
   font-size: 12px;
@@ -663,6 +667,12 @@ blockquote {
 
 .breadcrumb:hover {
   background: var(--sand-badge);
+}
+
+.breadcrumb:focus-visible {
+  background: var(--sand-badge);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .breadcrumb-sep {
@@ -827,7 +837,7 @@ blockquote {
 .file-big {
   position: fixed;
   inset: 0;
-  z-index: 900;
+  z-index: 800;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1072,15 +1082,6 @@ blockquote {
   display: none;
 }
 
-.music-card {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  align-items: center;
-  width: 100%;
-  animation: musicCardIn 0.3s ease both;
-}
-
 .music-coverflow-stage {
   --cf-size: clamp(120px, min(36vw, 36vh), 240px);
   display: flex;
@@ -1280,9 +1281,9 @@ blockquote {
     linear-gradient(135deg, rgb(var(--cf-a)) 0%, rgb(var(--cf-b)) 100%);
 }
 
-/* Картинки подстраиваются под ключевой цвет. */
-.photo-tile img,
-.lightbox-card img {
+/* Дефолтные SVG-иллюстрации подстраиваются под ключевой цвет. */
+.photo-tile img[src^="assets/photo-"],
+.lightbox-card img[src^="assets/photo-"] {
   filter: grayscale(1) sepia(0.55) saturate(1.8) hue-rotate(calc(var(--accent-hue, 35) * 1deg - 35deg));
 }
 
@@ -1357,7 +1358,7 @@ blockquote {
   height: 46px;
   background: var(--sand-dark);
   border-color: var(--sand-dark);
-  color: var(--on-accent);
+  color: var(--on-sand-dark);
   font-size: 16px;
 }
 
@@ -1481,7 +1482,12 @@ blockquote {
 .swatch:hover,
 .swatch:focus-visible {
   transform: scale(1.12);
-  outline: none;
+}
+
+.swatch:focus-visible,
+.swatch.custom:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .swatch.is-active {
@@ -1507,7 +1513,7 @@ blockquote {
 }
 
 .setting-toggle:focus-visible {
-  outline: 1px dotted var(--prompt-user);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -1572,13 +1578,17 @@ blockquote {
 .setting-select {
   flex: none;
   max-width: 190px;
-  padding: 6px 26px 6px 9px;
+  padding: 6px 9px;
   border-radius: 7px;
   border: 1px solid var(--border-dark);
   background: var(--surface-paper);
   color: var(--text);
   font: inherit;
   font-size: 12px;
+}
+
+select.setting-select {
+  padding-right: 26px;
   cursor: pointer;
   appearance: none;
   background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
@@ -1844,8 +1854,6 @@ body[data-style="glass"] .pdf-sheet {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(var(--accent-rgb), 0.18) 100%);
   border: 1px solid rgba(var(--accent-rgb), 0.35);
   border-radius: 14px;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 14px 36px rgba(var(--accent-rgb), 0.2);
 }
 
@@ -1858,8 +1866,6 @@ body.theme-dark[data-style="glass"] .pdf-sheet {
 body[data-style="glass"] .pdf-toolbar {
   background: rgba(var(--accent-rgb), 0.14);
   border-top: 1px solid rgba(var(--accent-rgb), 0.25);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
 }
 
 body.theme-dark[data-style="glass"] .pdf-toolbar {
@@ -1882,8 +1888,6 @@ body[data-style="glass"] .pdf-download:hover {
 body[data-style="glass"] .browser-chrome {
   background: rgba(var(--accent-rgb), 0.16);
   border-bottom-color: rgba(var(--accent-rgb), 0.28);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
 }
 
 body[data-style="glass"] .browser-toolbar {
@@ -1908,7 +1912,6 @@ body[data-style="glass"] .browser-tab.active {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
-body[data-style="glass"] .browser-url,
 body[data-style="glass"] .url-bar {
   background: rgba(var(--accent-rgb), 0.18);
   border-color: rgba(var(--accent-rgb), 0.38);
@@ -1933,8 +1936,6 @@ body[data-style="glass"] .icon-btn:focus-visible {
 body[data-style="glass"] .demo-card {
   background: rgba(var(--accent-rgb), 0.14);
   border-color: rgba(var(--accent-rgb), 0.3);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border-radius: 10px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
@@ -1960,27 +1961,11 @@ body.theme-dark[data-style="glass"] .browser-tab.active {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
-body.theme-dark[data-style="glass"] .browser-url,
 body.theme-dark[data-style="glass"] .url-bar {
   background: rgba(var(--accent-rgb), 0.2);
   border-color: rgba(var(--accent-rgb), 0.4);
-  color: #f0f0f5;
+  color: var(--text);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-
-body.theme-dark[data-style="glass"] .pdf-toolbar {
-  background: rgba(var(--accent-rgb), 0.18);
-  border-top-color: rgba(var(--accent-rgb), 0.3);
-}
-
-body.theme-dark[data-style="glass"] .files-toolbar {
-  background: rgba(var(--accent-rgb), 0.18);
-  border-bottom-color: rgba(var(--accent-rgb), 0.3);
-}
-
-body.theme-dark[data-style="glass"] .file-preview {
-  background: rgba(var(--accent-rgb), 0.12);
-  border-top-color: rgba(var(--accent-rgb), 0.28);
 }
 
 body.theme-dark[data-style="glass"] .demo-card {
@@ -1993,8 +1978,6 @@ body.theme-dark[data-style="glass"] .demo-card {
 body[data-style="glass"] .files-toolbar {
   background: rgba(var(--accent-rgb), 0.12);
   border-bottom-color: rgba(var(--accent-rgb), 0.25);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 body.theme-dark[data-style="glass"] .files-toolbar {
@@ -2007,7 +1990,8 @@ body[data-style="glass"] .breadcrumb {
   border-radius: 4px;
 }
 
-body[data-style="glass"] .breadcrumb:hover {
+body[data-style="glass"] .breadcrumb:hover,
+body[data-style="glass"] .breadcrumb:focus-visible {
   background: rgba(var(--accent-rgb), 0.22);
 }
 
@@ -2101,28 +2085,19 @@ body[data-style="glass"] .theme-block {
   border-bottom-color: rgba(var(--accent-rgb), 0.2);
 }
 
-body[data-style="glass"] .setting-select,
-body[data-style="glass"] .setting-input,
-body[data-style="glass"] .cmd-input,
-body[data-style="glass"] .interactive-line {
+body[data-style="glass"] .setting-select {
   background-color: rgba(var(--accent-rgb), 0.16);
   border-color: rgba(var(--accent-rgb), 0.35);
   color: var(--text);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
-body.theme-dark[data-style="glass"] .setting-select,
-body.theme-dark[data-style="glass"] .setting-input,
-body.theme-dark[data-style="glass"] .cmd-input,
-body.theme-dark[data-style="glass"] .interactive-line {
+body.theme-dark[data-style="glass"] .setting-select {
   background-color: rgba(var(--accent-rgb), 0.14);
   border-color: rgba(var(--accent-rgb), 0.28);
-  color: #f0f0f5;
+  color: var(--text);
 }
 
-body[data-style="glass"] .setting-select:focus,
-body[data-style="glass"] .setting-input:focus {
+body[data-style="glass"] .setting-select:focus {
   border-color: var(--sand-accent);
   box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.45);
 }
@@ -2142,42 +2117,30 @@ body[data-style="glass"] .settings-reset:focus-visible {
 body.theme-dark[data-style="glass"] .settings-reset {
   background: rgba(var(--accent-rgb), 0.1);
   border-color: rgba(var(--accent-rgb), 0.25);
-  color: #ddd;
+  color: var(--text-dim);
 }
 
 body.theme-dark[data-style="glass"] .settings-reset:hover,
 body.theme-dark[data-style="glass"] .settings-reset:focus-visible {
   background: rgba(var(--accent-rgb), 0.22);
   border-color: var(--sand-accent);
-  color: #fff;
+  color: var(--text);
 }
 
 /* Заметки, Фото, Музыка, Терминал */
 body[data-style="glass"] .note-card,
-body[data-style="glass"] .photo-card,
-body[data-style="glass"] .music-card,
-body[data-style="glass"] .player-panel,
-body[data-style="glass"] .track-row {
+body[data-style="glass"] .photo-tile,
+body[data-style="glass"] .music-card {
   background: rgba(var(--accent-rgb), 0.12);
   border: 1px solid rgba(var(--accent-rgb), 0.28);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border-radius: 10px;
 }
 
 body.theme-dark[data-style="glass"] .note-card,
-body.theme-dark[data-style="glass"] .photo-card,
-body.theme-dark[data-style="glass"] .music-card,
-body.theme-dark[data-style="glass"] .player-panel,
-body.theme-dark[data-style="glass"] .track-row {
+body.theme-dark[data-style="glass"] .photo-tile,
+body.theme-dark[data-style="glass"] .music-card {
   background: rgba(var(--accent-rgb), 0.08);
   border-color: rgba(var(--accent-rgb), 0.2);
-}
-
-body[data-style="glass"] .track-row:hover,
-body[data-style="glass"] .track-row.is-active {
-  background: rgba(var(--accent-rgb), 0.26);
-  border-color: var(--sand-accent);
 }
 
 body[data-style="glass"] .fetch-container {
@@ -2190,8 +2153,6 @@ body[data-style="glass"] .fetch-container {
 body[data-style="glass"] .interactive-line {
   background: rgba(var(--accent-rgb), 0.14);
   border-color: rgba(var(--accent-rgb), 0.35);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
@@ -2200,8 +2161,6 @@ body[data-style="glass"] .nav-btn,
 body[data-style="glass"] .term-tag {
   background: rgba(var(--accent-rgb), 0.12);
   border-color: rgba(var(--accent-rgb), 0.3);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 
 body[data-style="glass"] .nav-icon-btn:hover,
@@ -2220,8 +2179,6 @@ body.theme-dark[data-style="glass"] .interactive-line {
 body[data-style="glass"] .music-btn {
   background: rgba(var(--accent-rgb), 0.15);
   border: 1px solid rgba(var(--accent-rgb), 0.35);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
@@ -2301,8 +2258,6 @@ body[data-style="win98"] .music-back:active {
 
 /* Вдавленные поля ввода (sunken inputs) */
 body[data-style="win98"] .setting-select,
-body[data-style="win98"] .setting-input,
-body[data-style="win98"] .browser-url,
 body[data-style="win98"] .url-bar,
 body[data-style="win98"] .cmd-input {
   border-radius: 0;
@@ -2613,8 +2568,7 @@ body[data-style="win98"] .file-preview {
 
 /* Заметки, Фото и карточки */
 body[data-style="win98"] .note-card,
-body[data-style="win98"] .photo-card,
-body[data-style="win98"] .photo-item,
+body[data-style="win98"] .photo-tile,
 body[data-style="win98"] .demo-card {
   border-radius: 0;
   border: 1px solid var(--border-dark);
@@ -2854,7 +2808,7 @@ body[data-style="aero"] .music-btn.play {
     linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.2) 48%, rgba(0, 0, 0, 0.08) 50%, rgba(255, 255, 255, 0.2) 100%),
     var(--sand-dark);
   border-color: rgba(255, 255, 255, 0.85);
-  color: var(--on-accent);
+  color: var(--on-sand-dark);
   box-shadow:
     0 6px 18px rgba(var(--accent-rgb), 0.45),
     0 2px 6px rgba(0, 0, 0, 0.2),
@@ -2878,8 +2832,7 @@ body[data-style="aero"] .music-btn.play:active {
 }
 
 /* Панели плеера и обложка */
-body[data-style="aero"] .music-card,
-body[data-style="aero"] .player-panel {
+body[data-style="aero"] .music-card {
   border-radius: 12px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.2) 100%),
@@ -2895,22 +2848,6 @@ body[data-style="aero"] .music-cover {
     0 8px 24px rgba(0, 0, 0, 0.16),
     0 2px 6px rgba(var(--accent-rgb), 0.2),
     inset 0 1px 0.5px rgba(255, 255, 255, 0.8);
-}
-
-body[data-style="aero"] .track-row {
-  border-radius: 8px;
-  transition: background 0.15s ease, box-shadow 0.15s ease;
-}
-
-body[data-style="aero"] .track-row:hover {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(var(--accent-rgb), 0.12) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 3px rgba(0, 0, 0, 0.06);
-}
-
-body[data-style="aero"] .track-row.is-active {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7) 0%, rgba(var(--accent-rgb), 0.25) 100%);
-  border: 1px solid rgba(var(--accent-rgb), 0.4);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 8px rgba(var(--accent-rgb), 0.3);
 }
 
 /* Окно «Настройки» — вкладки и контролы */
@@ -3020,6 +2957,15 @@ body[data-style="aero"] select {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+body[data-style="aero"] select.setting-select {
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
+    linear-gradient(135deg, var(--text-dim) 50%, transparent 50%),
+    linear-gradient(180deg, var(--surface-paper) 0%, var(--surface-inset) 100%);
+  background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%, 0 0;
+  background-size: 5px 5px, 5px 5px, 100% 100%;
+  background-repeat: no-repeat;
+}
+
 body[data-style="aero"] .setting-select:focus,
 body[data-style="aero"] .setting-number:focus,
 body[data-style="aero"] input:focus,
@@ -3115,7 +3061,7 @@ body[data-style="aero"] .pdf-toolbar {
 
 /* Заметки, фото, бейджи */
 body[data-style="aero"] .note-card,
-body[data-style="aero"] .photo-card {
+body[data-style="aero"] .photo-tile {
   border-radius: 12px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.2) 100%),
@@ -3124,7 +3070,7 @@ body[data-style="aero"] .photo-card {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
-body[data-style="aero"] .photo-card img {
+body[data-style="aero"] .photo-tile img {
   border-radius: 8px;
 }
 
@@ -3210,14 +3156,55 @@ body.theme-dark[data-style="aero"] .settings-tab.is-active {
 }
 
 body.theme-dark[data-style="aero"] .note-card,
-body.theme-dark[data-style="aero"] .photo-card,
-body.theme-dark[data-style="aero"] .music-card,
-body.theme-dark[data-style="aero"] .player-panel {
+body.theme-dark[data-style="aero"] .photo-tile,
+body.theme-dark[data-style="aero"] .music-card {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(var(--accent-rgb), 0.06) 100%),
     var(--surface-paper);
   border-color: rgba(255, 255, 255, 0.15);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+body.theme-dark[data-style="aero"] .browser-tab {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(var(--accent-rgb), 0.08) 100%),
+    var(--surface-soft);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+body.theme-dark[data-style="aero"] .browser-toolbar,
+body.theme-dark[data-style="aero"] .pdf-toolbar {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(var(--accent-rgb), 0.08) 100%),
+    var(--header-bg);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+body.theme-dark[data-style="aero"] .file-row:hover,
+body.theme-dark[data-style="aero"] .file-row:focus-visible {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(var(--accent-rgb), 0.16) 100%),
+    var(--sand-badge);
+  border-color: rgba(var(--accent-rgb), 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+body.theme-dark[data-style="aero"] .interactive-line {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(var(--accent-rgb), 0.08) 100%),
+    var(--surface-inset);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1.5px 2px rgba(0, 0, 0, 0.35);
+}
+
+body.theme-dark[data-style="aero"] .term-tag {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(var(--accent-rgb), 0.1) 100%),
+    var(--surface-soft);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 
@@ -3262,10 +3249,13 @@ body[data-style="material"] .music-btn {
   height: 40px;
 }
 
-body[data-style="material"] .icon-btn,
-body[data-style="material"] .nav-icon-btn {
+body[data-style="material"] .icon-btn {
   width: 40px;
   padding: 8px;
+}
+
+body[data-style="material"] .nav-icon-btn {
+  padding: 8px 14px;
 }
 
 body[data-style="material"] .icon-btn:hover:not(:disabled),
@@ -3288,6 +3278,17 @@ body[data-style="material"] .music-btn:hover,
 body[data-style="material"] .music-btn:focus-visible {
   background: color-mix(in srgb, var(--sand-accent) 24%, var(--surface-mute) 76%);
   box-shadow: 0 2px 8px rgba(var(--accent-rgb), 0.16);
+}
+
+body[data-style="material"] .icon-btn:focus-visible,
+body[data-style="material"] .nav-btn:focus-visible,
+body[data-style="material"] .nav-icon-btn:focus-visible,
+body[data-style="material"] .preview-action:focus-visible,
+body[data-style="material"] .pdf-download:focus-visible,
+body[data-style="material"] .setting-pick:focus-visible,
+body[data-style="material"] .settings-reset:focus-visible,
+body[data-style="material"] .music-back:focus-visible,
+body[data-style="material"] .music-btn:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--sand-accent) 70%, transparent);
   outline-offset: 2px;
 }
@@ -3300,8 +3301,6 @@ body[data-style="material"] .settings-reset:active {
 }
 
 body[data-style="material"] .setting-select,
-body[data-style="material"] .setting-input,
-body[data-style="material"] .browser-url,
 body[data-style="material"] .url-bar,
 body[data-style="material"] .cmd-input,
 body[data-style="material"] input[type="text"],
@@ -3310,7 +3309,7 @@ body[data-style="material"] select {
   border: 0;
   border-bottom: 2px solid var(--border-dark);
   border-radius: 8px 8px 4px 4px;
-  background: color-mix(in srgb, var(--surface-inset) 88%, var(--accent) 12%);
+  background-color: color-mix(in srgb, var(--surface-inset) 88%, var(--accent) 12%);
   color: var(--text);
   box-shadow: none;
   min-height: 40px;
@@ -3318,8 +3317,6 @@ body[data-style="material"] select {
 }
 
 body[data-style="material"] .setting-select:focus,
-body[data-style="material"] .setting-input:focus,
-body[data-style="material"] .browser-url:focus,
 body[data-style="material"] .url-bar:focus,
 body[data-style="material"] .cmd-input:focus,
 body[data-style="material"] input:focus,
@@ -3435,8 +3432,7 @@ body[data-style="material"] .browser-tab.active {
 
 body[data-style="material"] .file-row:hover,
 body[data-style="material"] .file-row:focus-visible,
-body[data-style="material"] .note-card:hover,
-body[data-style="material"] .track-row:hover {
+body[data-style="material"] .note-card:hover {
   background: color-mix(in srgb, var(--sand-accent) 10%, var(--surface-soft) 90%);
   outline: none;
 }

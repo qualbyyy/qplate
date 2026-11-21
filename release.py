@@ -26,7 +26,11 @@ WATERMARK_RE = re.compile(r"settings-watermark\"\)[\s\S]*?· (?:сборка )?(
 
 
 def moscow_today():
-    return datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Moscow")).date()
+    try:
+        tz = zoneinfo.ZoneInfo("Europe/Moscow")
+    except zoneinfo.ZoneInfoNotFoundError:
+        tz = datetime.timezone(datetime.timedelta(hours=3))
+    return datetime.datetime.now(tz).date()
 
 
 def last_build(text):
@@ -60,12 +64,14 @@ def history_start(text):
 
 def build_entry(number, today, summary, schema, migration):
     lines = ["## %s — %s" % (number, today.isoformat()), ""]
-    if schema == "нет":
+    clean_schema = str(schema or "").strip()
+    clean_migration = str(migration or "").strip()
+    if clean_schema.lower() == "нет":
         lines.append("Схема: без изменений.")
     else:
-        lines.append("Схема: изменилась (%s)." % schema)
-        if migration:
-            lines.append("Нужна миграция: %s." % migration.rstrip("."))
+        lines.append("Схема: изменилась (%s)." % clean_schema)
+        if clean_migration:
+            lines.append("Нужна миграция: %s." % clean_migration.rstrip("."))
     lines.append("")
     for item in summary:
         lines.append("- %s;" % item.rstrip(";."))
@@ -74,9 +80,20 @@ def build_entry(number, today, summary, schema, migration):
 
 
 def save_pair(changelog_text, apps_text):
-    for path, text in ((CHANGELOG, changelog_text), (APPS, apps_text)):
-        shutil.copyfile(path, path.with_name(path.name + ".release-prev"))
-        path.write_text(text, encoding="utf-8")
+    pairs = ((CHANGELOG, changelog_text), (APPS, apps_text))
+    backups = []
+    for path, _ in pairs:
+        prev = path.with_name(path.name + ".release-prev")
+        shutil.copyfile(path, prev)
+        backups.append((path, prev))
+    try:
+        for path, text in pairs:
+            path.write_text(text, encoding="utf-8")
+    except Exception:
+        for path, prev in backups:
+            if prev.exists():
+                shutil.copyfile(prev, path)
+        raise
 
 
 def cmd_check():
@@ -114,16 +131,21 @@ def cmd_release(summary, schema, migration):
     changelog_text = CHANGELOG.read_text(encoding="utf-8")
     apps_text = APPS.read_text(encoding="utf-8")
     number, today = next_build(changelog_text)
-    if not WATERMARK_RE.search(apps_text):
+    match = WATERMARK_RE.search(apps_text)
+    if not match:
         print("не найдена подпись settings-watermark в apps.js")
         return 1
 
     start = history_start(changelog_text)
     entry = build_entry(number, today, summary, schema, migration)
-    new_changelog = changelog_text[:start] + entry + changelog_text[start:]
-    new_apps = WATERMARK_RE.sub(
-        lambda m: m.group(0).replace(m.group(1), number, 1),
-        apps_text, count=1)
+    sep = ""
+    if start == len(changelog_text) and changelog_text:
+        if not changelog_text.endswith("\n"):
+            sep = "\n\n"
+        elif not changelog_text.endswith("\n\n"):
+            sep = "\n"
+    new_changelog = changelog_text[:start] + sep + entry + changelog_text[start:]
+    new_apps = apps_text[:match.start(1)] + number + apps_text[match.end(1):]
     save_pair(new_changelog, new_apps)
     print("сборка %s: история и подпись обновлены" % number)
     return 0
@@ -143,6 +165,8 @@ def main(argv):
         return cmd_check()
     if args.undo:
         return cmd_undo()
+    if args.migrate.strip() and args.schema.strip().lower() == "нет":
+        parser.error("--migrate требует указать --schema (не «нет»)")
     summary = [item.strip() for item in " ".join(args.summary).split(";")
                if item.strip()]
     if not summary:

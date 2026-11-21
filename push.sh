@@ -1,13 +1,29 @@
 #!/usr/bin/env bash
-# Сохраняет изменения в GitHub. Запуск: bash push.sh "что изменил"
-set -e
+# Сохраняет изменения в GitHub. Запуск: bash push.sh "что изменил" [файлы...]
+set -euo pipefail
 cd "$(dirname "$0")"
 
 MSG="${1:-update}"
-TOKEN=$(grep '^GITHUB_PASSWORD=' ../meetup/.env | cut -d= -f2- | tr -d '"' | tr -d '\r\n')
-[ -n "$TOKEN" ] || { echo "нет токена в ../meetup/.env"; exit 1; }
+if [ "$#" -gt 0 ]; then
+  shift
+fi
 
-git add -A
-git -c user.name=qualbyy -c user.email=qualbyy@users.noreply.github.com commit -q -m "$MSG" || echo "нечего сохранять"
-git -c "http.https://github.com/.extraheader=Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -q origin main
+BRANCH="$(git branch --show-current)"
+if [ "$BRANCH" != "main" ]; then
+  echo "ожидалась ветка main, сейчас: ${BRANCH:-HEAD}" >&2
+  exit 1
+fi
+
+if [ "$#" -gt 0 ]; then
+  git add -- "$@"
+fi
+
+if git diff --cached --quiet; then
+  echo "нет индексированных изменений для коммита. Добавь файлы через git add или передай их аргументами." >&2
+  git status --short
+  exit 1
+fi
+
+git commit -m "$MSG"
+git push origin main
 echo "готово: https://qualbyy.github.io/qplate/ (обновится через минуту)"
