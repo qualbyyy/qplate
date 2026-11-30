@@ -1047,61 +1047,61 @@
   }
 
   /* Безопасный разбор SVG-иконок без script, foreignObject, on* и javascript:. */
-  function sanitizeSvgDoc(raw) {
+  function sanitizeSvgElement(raw) {
     const text = String(raw || "").trim();
     if (!text) return null;
     try {
-      const parser = new DOMParser();
-      let doc = parser.parseFromString(text, "image/svg+xml");
+      const doc = new DOMParser().parseFromString(text, "image/svg+xml");
       if (doc.querySelector("parsererror")) return null;
-      let root = doc.documentElement;
+      const root = doc.documentElement;
       if (!root || root.localName.toLowerCase() !== "svg") return null;
 
-      // Без xmlns XML-парсер создаёт узлы с namespaceURI === null,
-      // и браузер не рисует такой <svg> после document.importNode.
-      if (root.namespaceURI !== "http://www.w3.org/2000/svg") {
-        root.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-        doc = parser.parseFromString(new XMLSerializer().serializeToString(root), "image/svg+xml");
-        if (doc.querySelector("parsererror")) return null;
-        root = doc.documentElement;
-        if (!root || root.localName.toLowerCase() !== "svg") return null;
-      }
-
+      const svgNs = "http://www.w3.org/2000/svg";
       const blocked = { script: 1, foreignobject: 1, iframe: 1, object: 1, embed: 1, style: 1 };
-      const nodes = [root].concat(Array.from(root.querySelectorAll("*")));
-      nodes.forEach(function (node) {
-        if (!node.parentNode && node !== root) return;
-        if (node !== root && blocked[node.localName.toLowerCase()]) {
-          node.remove();
-          return;
+
+      // Пересобираем узлы в SVG-пространстве имён, чтобы и без xmlns в исходнике
+      // дочерние теги не получали пустой xmlns="" при сериализации или вставке.
+      function cloneNode(node, isRoot) {
+        if (node.nodeType === 3 || node.nodeType === 4) {
+          return document.createTextNode(node.nodeValue || "");
         }
+        if (node.nodeType !== 1) return null;
+
+        const tag = node.localName.toLowerCase();
+        if (!isRoot && blocked[tag]) return null;
+
+        const el = document.createElementNS(svgNs, node.localName);
         Array.from(node.attributes).forEach(function (attr) {
           const name = attr.name.toLowerCase();
-          if (name.indexOf("on") === 0) {
-            node.removeAttribute(attr.name);
-            return;
-          }
+          if (name === "xmlns" || name.indexOf("on") === 0) return;
           if (name === "href" || name === "xlink:href") {
             const val = String(attr.value || "").trim();
-            const ok = /^(#|data:image\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+)$/i.test(val);
-            if (!ok) node.removeAttribute(attr.name);
+            if (!/^(#|data:image\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+)$/i.test(val)) {
+              return;
+            }
+          }
+          if (attr.namespaceURI) {
+            el.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+          } else {
+            el.setAttribute(attr.name, attr.value);
           }
         });
-      });
 
-      return root;
+        Array.from(node.childNodes).forEach(function (child) {
+          const cloned = cloneNode(child, false);
+          if (cloned) el.appendChild(cloned);
+        });
+        return el;
+      }
+
+      return cloneNode(root, true);
     } catch (err) {
       return null;
     }
   }
 
-  function sanitizeSvgElement(raw) {
-    const root = sanitizeSvgDoc(raw);
-    return root ? document.importNode(root, true) : null;
-  }
-
   function sanitizeSvg(raw) {
-    const root = sanitizeSvgDoc(raw);
+    const root = sanitizeSvgElement(raw);
     if (!root) return "";
     try {
       return new XMLSerializer().serializeToString(root);
