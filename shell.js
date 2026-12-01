@@ -22,6 +22,35 @@
   const positionKey = "desktop-window-positions-v1";
   const stateKey = "desktop-window-state-v1";
   const wallpaperKey = "desktop-wallpaper-v1";
+  const isPreview = window.__QPLATE_PREVIEW__ === true
+    || /(?:^|[?&])preview=1(?:&|$)/.test(window.location.search || "");
+
+  function storeGet(key) {
+    if (isPreview) return null;
+    try {
+      return localStorage.getItem(key);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function storeSet(key, val) {
+    if (isPreview) return;
+    try {
+      localStorage.setItem(key, val);
+    } catch (err) {
+      /* localStorage может быть запрещён */
+    }
+  }
+
+  function storeRemove(key) {
+    if (isPreview) return;
+    try {
+      localStorage.removeItem(key);
+    } catch (err) {
+      /* localStorage может быть запрещён */
+    }
+  }
 
   const windows = new Map();
   const configs = new Map();
@@ -29,6 +58,8 @@
   const lifecycles = new Map();
   const closeTimers = new Map();
   const state = {};
+  const minimized = new Set();
+  let stageEl = null;
 
   let highestZ = 10;
   let restoredOpen = null;
@@ -130,7 +161,7 @@
     });
 
     try {
-      const saved = JSON.parse(localStorage.getItem(settingsKey) || "null");
+      const saved = JSON.parse(storeGet(settingsKey) || "null");
       if (saved && typeof saved === "object") {
         Object.keys(result).forEach(function (key) {
           const item = (DATA.settings || []).filter(function (setting) {
@@ -232,6 +263,11 @@
     return !!pinnedConfig() && !hasEditorWindow();
   }
 
+  function isFrameless() {
+    const pinned = pinnedConfig();
+    return isKiosk() && !!(pinned && pinned.frameless === true);
+  }
+
   function dockInsets() {
     const ins = { top: 10, right: 10, bottom: 10, left: 10 };
     if (isKiosk()) {
@@ -283,11 +319,7 @@
   }
 
   function saveSettings() {
-    try {
-      localStorage.setItem(settingsKey, JSON.stringify(settingsState));
-    } catch (err) {
-      /* молча живём дальше */
-    }
+    storeSet(settingsKey, JSON.stringify(settingsState));
   }
 
   /* ---------- Ключевой цвет ---------- */
@@ -359,12 +391,7 @@
       return val;
     }
 
-    let savedColor = "";
-    try {
-      savedColor = localStorage.getItem(themeKey) || "";
-    } catch (err) {
-      savedColor = "";
-    }
+    const savedColor = storeGet(themeKey) || "";
 
     if (/^#[0-9a-f]{6}$/i.test(savedColor)) {
       themeState.accent = "";
@@ -508,12 +535,8 @@
      понимает, какой кружок подсветить, а по цвету восстанавливает
      сам оттенок после перезагрузки. */
   function saveThemeState() {
-    try {
-      localStorage.setItem(themeKey, themeState.color);
-      localStorage.setItem(accentIdKey, themeState.accent);
-    } catch (err) {
-      /* ничего */
-    }
+    storeSet(themeKey, themeState.color);
+    storeSet(accentIdKey, themeState.accent);
   }
 
   /* Возвращает выбранный пользователем цвет после перезагрузки.
@@ -522,15 +545,8 @@
   function restoreTheme() {
     const theme = DATA.theme || {};
     const presets = theme.presets || [];
-    let color = "";
-    let id = null;
-    try {
-      color = localStorage.getItem(themeKey) || "";
-      id = localStorage.getItem(accentIdKey);
-    } catch (err) {
-      color = "";
-      id = null;
-    }
+    const color = storeGet(themeKey) || "";
+    const id = storeGet(accentIdKey);
 
     if (/^#[0-9a-f]{6}$/i.test(color)) {
       let preset = id ? presets.filter(function (item) { return item.id === id; })[0] : null;
@@ -553,13 +569,7 @@
 
   function applyWallpaper() {
     const wall = settingsState.wallpaper || "none";
-    let image = "";
-
-    try {
-      image = localStorage.getItem(wallpaperKey) || "";
-    } catch (err) {
-      image = "";
-    }
+    const image = storeGet(wallpaperKey) || "";
 
     const safe = /^(?:data:image\/|https?:\/\/|\/|\.\/|[a-z0-9_\-./]+$)/i.test(image)
       ? image.replace(/["\\\r\n]/g, "")
@@ -577,7 +587,7 @@
 
   function loadClockPos() {
     try {
-      return JSON.parse(localStorage.getItem(clockPosKey) || "null") || null;
+      return JSON.parse(storeGet(clockPosKey) || "null") || null;
     } catch (err) {
       return null;
     }
@@ -641,14 +651,10 @@
       window.removeEventListener("pointercancel", up);
       window.removeEventListener("blur", up);
 
-      try {
-        localStorage.setItem(clockPosKey, JSON.stringify({
-          left: parseInt(clock.style.left, 10) || 18,
-          top: parseInt(clock.style.top, 10) || 14
-        }));
-      } catch (err) {
-        /* ничего */
-      }
+      storeSet(clockPosKey, JSON.stringify({
+        left: parseInt(clock.style.left, 10) || 18,
+        top: parseInt(clock.style.top, 10) || 14
+      }));
     }
 
     window.addEventListener("pointermove", move);
@@ -686,7 +692,7 @@
 
   function loadPositions() {
     try {
-      const parsed = JSON.parse(localStorage.getItem(positionKey) || "{}");
+      const parsed = JSON.parse(storeGet(positionKey) || "{}");
       return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     } catch (err) {
       return {};
@@ -712,20 +718,12 @@
       all[id].height = parseInt(win.style.height, 10) || 0;
     }
 
-    try {
-      localStorage.setItem(positionKey, JSON.stringify(all));
-    } catch (err) {
-      /* ничего */
-    }
+    storeSet(positionKey, JSON.stringify(all));
   }
 
   function clearPositions() {
-    try {
-      localStorage.removeItem(positionKey);
-      localStorage.removeItem(stateKey);
-    } catch (err) {
-      /* ничего */
-    }
+    storeRemove(positionKey);
+    storeRemove(stateKey);
   }
 
   function saveOpenState() {
@@ -737,18 +735,14 @@
       return cfg.id;
     });
 
-    try {
-      localStorage.setItem(stateKey, JSON.stringify(ids));
-    } catch (err) {
-      /* ничего */
-    }
+    storeSet(stateKey, JSON.stringify(ids));
   }
 
   function loadOpenState() {
     if (!settingsState.positions) return null;
 
     try {
-      const saved = JSON.parse(localStorage.getItem(stateKey) || "null");
+      const saved = JSON.parse(storeGet(stateKey) || "null");
       return Array.isArray(saved) ? saved : null;
     } catch (err) {
       return null;
@@ -788,10 +782,12 @@
     document.body.classList.toggle("no-glare", settingsState.glare === false);
     document.body.classList.toggle("no-dock", settingsState.dock === false);
     document.body.classList.toggle("is-kiosk", isKiosk());
+    document.body.classList.toggle("is-frameless", isFrameless());
 
     document.body.dataset.style = settingsState.style || "desktop";
     document.body.dataset.dockmode = settingsState.dockmode || "float";
     document.body.dataset.dockplace = settingsState.dockplace || "right";
+    document.body.dataset.stage = stageMode();
     document.documentElement.style.setProperty("--dock-size", clampNumber({ min: 28, max: 64, value: 44 }, settingsState.docksize) + "px");
     document.documentElement.style.setProperty("--hint-size", clampNumber({ min: 8, max: 16, value: 10 }, settingsState.hintsize) + "px");
 
@@ -807,6 +803,7 @@
     applyClockPos();
     applyWallpaper();
     layoutHypr();
+    renderStageManager();
   }
 
   function applySetting(id, value) {
@@ -864,6 +861,8 @@
 
     win.querySelector(".window-title").textContent = cfg.title;
     win.setAttribute("aria-label", cfg.title);
+    win.classList.toggle("is-kiosk", isKiosk() && cfg.pinned === true);
+    win.classList.toggle("is-frameless", isFrameless() && cfg.pinned === true);
 
     const cfgSize = (cfg.width || 620) + "x" + (cfg.height || 0);
 
@@ -907,6 +906,7 @@
     win.id = "win-" + cfg.id;
     win.dataset.app = cfg.id;
     if (isKiosk() && cfg.pinned === true) win.classList.add("is-kiosk");
+    if (isFrameless() && cfg.pinned === true) win.classList.add("is-frameless");
     win.setAttribute("role", "dialog");
     win.setAttribute("aria-label", cfg.title);
     win.style.width = (cfg.width || 620) + "px";
@@ -1199,6 +1199,7 @@
     configs.delete(id);
     dockButtons.delete(id);
     delete state[id];
+    minimized.delete(id);
     clearFocusFrom(id);
 
     if (win) win.remove();
@@ -1206,15 +1207,12 @@
 
     saveOpenState();
     layoutHypr();
+    renderStageManager();
 
     const all = loadPositions();
     if (all[id]) {
       delete all[id];
-      try {
-        localStorage.setItem(positionKey, JSON.stringify(all));
-      } catch (err) {
-        /* ничего */
-      }
+      storeSet(positionKey, JSON.stringify(all));
     }
   }
 
@@ -1293,8 +1291,153 @@
     });
 
     document.body.classList.toggle("is-kiosk", isKiosk());
+    document.body.classList.toggle("is-frameless", isFrameless());
+    minimized.forEach(function (id) {
+      if (!configs.has(id) || state[id]) minimized.delete(id);
+    });
     buildHotkeyHints();
     layoutHypr();
+    renderStageManager();
+  }
+
+  /* ---------- Stage Manager (свёрнутые окна у края) ---------- */
+
+  function stageMode() {
+    if (settingsState.stage === false || settingsState.stage === "off") return "off";
+    if (settingsState.stage === undefined) return "off";
+    const place = settingsState.stageplace || (settingsState.stage === "right" ? "right" : "left");
+    return place === "right" ? "right" : "left";
+  }
+
+  function buildStageSnapshot(id, cfg) {
+    const win = windows.get(id);
+    const wrap = document.createElement("div");
+    wrap.className = "stage-preview";
+    if (!win || typeof win.cloneNode !== "function") return wrap;
+
+    const previewW = 134;
+    const previewH = 88;
+    const rawW = win.offsetWidth || parseInt(win.style.width, 10) || (cfg && cfg.width) || 640;
+    const rawH = win.offsetHeight || parseInt(win.style.height, 10) || Math.round(rawW * 0.66);
+    const srcW = Math.max(320, rawW);
+    const srcH = Math.max(220, rawH);
+    const scale = Math.max(previewW / srcW, previewH / srcH);
+
+    const clone = win.cloneNode(true);
+    clone.removeAttribute("id");
+    clone.removeAttribute("aria-hidden");
+    clone.classList.remove("is-minimized", "is-closing", "is-opening", "is-focused", "is-dragging", "is-maximized", "is-animating-max");
+    clone.classList.add("stage-preview-clone");
+    clone.inert = true;
+
+    clone.style.display = "flex";
+    clone.style.visibility = "visible";
+    clone.style.position = "absolute";
+    clone.style.left = "0";
+    clone.style.top = "0";
+    clone.style.right = "auto";
+    clone.style.bottom = "auto";
+    clone.style.margin = "0";
+    clone.style.width = srcW + "px";
+    clone.style.height = srcH + "px";
+    clone.style.maxWidth = "none";
+    clone.style.maxHeight = "none";
+    clone.style.opacity = "1";
+    clone.style.filter = "none";
+    clone.style.pointerEvents = "none";
+    clone.style.transformOrigin = "top left";
+    clone.style.transform = "scale(" + scale.toFixed(4) + ")";
+    clone.style.zIndex = "1";
+
+    if (clone.querySelectorAll) {
+      clone.querySelectorAll("[id]").forEach(function (n) { n.removeAttribute("id"); });
+      clone.querySelectorAll(".win-grip, audio, video, iframe").forEach(function (n) { n.remove(); });
+    }
+
+    wrap.appendChild(clone);
+    return wrap;
+  }
+
+  function ensureStageManager() {
+    if (stageEl && stageEl.parentNode) return stageEl;
+    stageEl = document.createElement("aside");
+    stageEl.className = "stage-manager";
+    stageEl.setAttribute("aria-label", "свёрнутые окна");
+    stageEl.hidden = true;
+    document.body.appendChild(stageEl);
+    return stageEl;
+  }
+
+  function renderStageManager() {
+    const mode = stageMode();
+    const el = ensureStageManager();
+
+    if (mode === "off" || isKiosk() || isFrameless() || isMobile()) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+
+    const ids = [];
+    minimized.forEach(function (id) {
+      if (configs.has(id) && !state[id]) ids.push(id);
+    });
+
+    if (!ids.length) {
+      el.hidden = true;
+      el.textContent = "";
+      return;
+    }
+
+    el.textContent = "";
+    ids.forEach(function (id) {
+      const cfg = configs.get(id);
+      if (!cfg) return;
+
+      const card = document.createElement("div");
+      card.className = "stage-card";
+      card.setAttribute("role", "button");
+      card.tabIndex = 0;
+      card.title = "развернуть «" + (cfg.title || cfg.label || id) + "»";
+      card.setAttribute("aria-label", "развернуть " + (cfg.title || cfg.label || id));
+
+      card.appendChild(buildStageSnapshot(id, cfg));
+
+      const badge = document.createElement("span");
+      badge.className = "stage-badge";
+      badge.setAttribute("aria-hidden", "true");
+      const svgNode = sanitizeSvgElement((DATA.icons || {})[cfg.iconKey]);
+      if (svgNode) badge.appendChild(svgNode);
+      card.appendChild(badge);
+
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "stage-close";
+      closeBtn.innerHTML = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+      closeBtn.title = "закрыть окно";
+      closeBtn.setAttribute("aria-label", "закрыть " + (cfg.title || cfg.label || id));
+      closeBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        minimized.delete(id);
+        playSound("close");
+        renderStageManager();
+      });
+      card.appendChild(closeBtn);
+
+      card.addEventListener("click", function () {
+        openWindow(id);
+      });
+      card.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          openWindow(id);
+        }
+      });
+
+      el.appendChild(card);
+    });
+
+    el.hidden = false;
   }
 
   function updateDock(id, open) {
@@ -1320,6 +1463,7 @@
     closeTimers.delete(id);
 
     state[id] = true;
+    minimized.delete(id);
     win.classList.remove("is-minimized", "is-closing");
     if (isMobile() && !motionOff()) {
       win.classList.remove("is-opening");
@@ -1341,6 +1485,7 @@
     saveOpenState();
     focusWindow(id);
     layoutHypr();
+    renderStageManager();
     playSound("open");
 
     const lifecycle = lifecycles.get(id);
@@ -1371,23 +1516,31 @@
 
   function minimizeWindow(id) {
     if (isKiosk() && pinnedConfig().id === id) return;
+    if (!state[id]) return;
     if (isMobile()) {
       closeWindow(id);
       return;
     }
+    minimized.add(id);
     hideInstant(id);
+    renderStageManager();
   }
 
   function closeWindow(id) {
     if (isKiosk() && pinnedConfig().id === id) return;
-    if (!state[id]) return;
+    if (!state[id]) {
+      if (minimized.delete(id)) renderStageManager();
+      return;
+    }
 
     const win = windows.get(id);
     state[id] = false;
+    minimized.delete(id);
     updateDock(id, false);
     clearFocusFrom(id);
     saveOpenState();
     playSound("close");
+    renderStageManager();
     win.classList.remove("is-minimized");
     win.classList.add("is-closing");
     win.inert = true;
@@ -1785,21 +1938,13 @@
     "на видеокарте при каждом движении. на слабых компьютерах рабочий стол может лагать. включить стекло?";
 
   function glassAccepted() {
-    if (glassAllowed) return true;
-    try {
-      return localStorage.getItem(glassKey) === "yes";
-    } catch (err) {
-      return false;
-    }
+    if (isPreview || glassAllowed) return true;
+    return storeGet(glassKey) === "yes";
   }
 
   function rememberGlass() {
     glassAllowed = true;
-    try {
-      localStorage.setItem(glassKey, "yes");
-    } catch (err) {
-      /* хранилище может быть недоступно */
-    }
+    storeSet(glassKey, "yes");
   }
 
   function confirmGlass(question, okLabel) {
@@ -2076,26 +2221,6 @@
     else openWindow(cfg.id);
   }
 
-  /* ---------- SVG-фильтр Liquid Glass ---------- */
-
-  function ensureLiquidGlassFilter() {
-    if (document.getElementById("liquid-glass-filter")) return;
-    const wrap = document.createElement("div");
-    wrap.innerHTML = [
-      '<svg id="liquid-glass-svg" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden;pointer-events:none;" aria-hidden="true">',
-      '  <defs>',
-      '    <filter id="liquid-glass-filter" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">',
-      '      <feImage result="dispMap" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none"',
-      '        href="data:image/svg+xml,%3Csvg%20xmlns%3D\'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg\'%20viewBox%3D\'0%200%20100%20100\'%20preserveAspectRatio%3D\'none\'%3E%3Cdefs%3E%3ClinearGradient%20id%3D\'gx\'%20x1%3D\'0%25\'%20y1%3D\'0%25\'%20x2%3D\'100%25\'%20y2%3D\'0%25\'%3E%3Cstop%20offset%3D\'0%25\'%20stop-color%3D\'%23000\'%2F%3E%3Cstop%20offset%3D\'100%25\'%20stop-color%3D\'%23f00\'%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D\'gy\'%20x1%3D\'0%25\'%20y1%3D\'0%25\'%20x2%3D\'0%25\'%20y2%3D\'100%25\'%3E%3Cstop%20offset%3D\'0%25\'%20stop-color%3D\'%23000\'%2F%3E%3Cstop%20offset%3D\'100%25\'%20stop-color%3D\'%230f0\'%2F%3E%3C%2FlinearGradient%3E%3Cfilter%20id%3D\'b\'%3E%3CfeGaussianBlur%20stdDeviation%3D\'5\'%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'url(%23gx)\'%20style%3D\'mix-blend-mode%3Ascreen\'%2F%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'url(%23gy)\'%20style%3D\'mix-blend-mode%3Ascreen\'%2F%3E%3Crect%20width%3D\'100\'%20height%3D\'100\'%20rx%3D\'8\'%20fill%3D\'%23808080\'%20filter%3D\'url(%23b)\'%2F%3E%3C%2Fsvg%3E"',
-      '      />',
-      '      <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="-10" xChannelSelector="R" yChannelSelector="G"/>',
-      '    </filter>',
-      '  </defs>',
-      '</svg>'
-    ].join("");
-    if (wrap.firstElementChild) document.body.appendChild(wrap.firstElementChild);
-  }
-
   /* ---------- Запуск ---------- */
 
   function init() {
@@ -2103,7 +2228,6 @@
       document.title = DATA.meta.title;
     }
 
-    ensureLiquidGlassFilter();
     settingsState = loadSettings();
     settingsDefaults = {};
     (DATA.settings || []).forEach(function (item) {
@@ -2153,6 +2277,7 @@
     document.addEventListener("keydown", onHotkey);
     window.addEventListener("resize", onResize);
     window.addEventListener("resize", layoutHypr);
+    window.addEventListener("resize", renderStageManager);
     shellReady = true;
   }
 

@@ -2152,7 +2152,7 @@
     app.appendChild(reset);
 
     const watermark = make("div", "settings-watermark");
-    watermark.innerHTML = 'конструктор разработан <a href="https://qualbyyy.github.io" target="_blank" rel="noopener">qualbyy</a> · сборка 2026.11.18.1';
+    watermark.innerHTML = 'конструктор разработан <a href="https://qualbyyy.github.io" target="_blank" rel="noopener">qualbyy</a> · сборка 2026.12.01.1';
     app.appendChild(watermark);
 
     body.appendChild(app);
@@ -2271,17 +2271,265 @@
   }
 
   /* ==========================================================
-     Своя страница
+     Своя страница (текст, html или блочный сайт)
      ========================================================== */
+
+  function safeImgSrc(raw) {
+    const str = String(raw || "").trim();
+    if (!str) return "";
+    if (/^data:image\/(png|jpe?g|webp|gif|avif|svg\+xml)(;base64)?,/i.test(str)) return str;
+    return safeUrl(str);
+  }
+
+  function applySiteLink(el, url, body) {
+    const clean = safeUrl(url);
+    if (!clean) return false;
+    el.href = clean;
+    if (clean.indexOf("#") === 0) {
+      el.addEventListener("click", function (ev) {
+        const id = clean.slice(1);
+        if (!id) return;
+        const target = Array.from(body.querySelectorAll("[data-block-id]")).find(function (node) {
+          return node.dataset.blockId === id;
+        });
+        if (!target) return;
+        ev.preventDefault();
+        target.scrollIntoView({ behavior: motionOn() ? "smooth" : "auto", block: "start" });
+      });
+    } else if (/^https?:/i.test(clean)) {
+      el.target = "_blank";
+      el.rel = "noopener";
+    }
+    return true;
+  }
+
+  function renderSiteBlock(block, body, openImage) {
+    if (!block || typeof block !== "object") return null;
+    const sec = make("section", "site-block site-block-" + (block.type || "text"));
+    if (block.id) sec.dataset.blockId = String(block.id);
+
+    if (block.type === "hero") {
+      const hero = make("div", "site-hero");
+      const avatarSrc = safeImgSrc(block.avatar);
+      if (avatarSrc) {
+        const img = make("img", "site-hero-avatar");
+        img.src = avatarSrc;
+        img.alt = block.title || "аватар";
+        hero.appendChild(img);
+      }
+      if (block.title) hero.appendChild(make("h1", "site-hero-title", block.title));
+      if (block.subtitle) hero.appendChild(make("p", "site-hero-sub", block.subtitle));
+
+      const btns = Array.isArray(block.buttons) ? block.buttons : [];
+      if (btns.length) {
+        const row = make("div", "site-hero-actions");
+        btns.forEach(function (b) {
+          if (!b || !b.label) return;
+          const link = make("a", "site-btn" + (b.primary ? " is-primary" : ""), b.label);
+          if (!applySiteLink(link, b.url || "#", body)) link.href = "#";
+          row.appendChild(link);
+        });
+        hero.appendChild(row);
+      }
+      sec.appendChild(hero);
+      return sec;
+    }
+
+    if (block.heading) {
+      sec.appendChild(make("h2", "site-heading", block.heading));
+    }
+
+    if (block.type === "text") {
+      const box = make("div", "site-text");
+      const parts = String(block.text || "").split(/\n{2,}/);
+      parts.forEach(function (part) {
+        const trimmed = part.trim();
+        if (trimmed) box.appendChild(make("p", null, trimmed));
+      });
+      sec.appendChild(box);
+      return sec;
+    }
+
+    if (block.type === "cards") {
+      const grid = make("div", "site-cards");
+      grid.classList.add(Number(block.columns) === 3 ? "cols-3" : "cols-2");
+      (Array.isArray(block.items) ? block.items : []).forEach(function (item) {
+        if (!item) return;
+        const card = item.url && safeUrl(item.url) ? make("a", "site-card is-link") : make("div", "site-card");
+        if (card.tagName === "A") applySiteLink(card, item.url, body);
+
+        const imgSrc = safeImgSrc(item.image);
+        if (imgSrc) {
+          const thumb = make("div", "site-card-media");
+          const img = make("img");
+          img.src = imgSrc;
+          img.alt = item.title || "";
+          img.loading = "lazy";
+          thumb.appendChild(img);
+          card.appendChild(thumb);
+        }
+
+        const inner = make("div", "site-card-body");
+        if (item.tag) inner.appendChild(make("span", "site-tag", item.tag));
+        if (item.title) inner.appendChild(make("h3", "site-card-title", item.title));
+        if (item.desc) inner.appendChild(make("p", "site-card-desc", item.desc));
+        card.appendChild(inner);
+        grid.appendChild(card);
+      });
+      sec.appendChild(grid);
+      return sec;
+    }
+
+    if (block.type === "links") {
+      const list = make("div", "site-links");
+      (Array.isArray(block.items) ? block.items : []).forEach(function (item) {
+        if (!item || !item.label) return;
+        const row = make("a", "site-link-row");
+        if (!applySiteLink(row, item.url || "#", body)) row.href = "#";
+        const left = make("div", "site-link-main");
+        left.appendChild(make("span", "site-link-label", item.label));
+        if (item.hint) left.appendChild(make("span", "site-link-hint", item.hint));
+        row.appendChild(left);
+        row.appendChild(make("span", "site-link-arrow", "↗"));
+        list.appendChild(row);
+      });
+      sec.appendChild(list);
+      return sec;
+    }
+
+    if (block.type === "gallery") {
+      const grid = make("div", "site-gallery");
+      (Array.isArray(block.items) ? block.items : []).forEach(function (item) {
+        const src = safeImgSrc(item && item.src);
+        if (!src) return;
+        const tile = make("button", "site-gallery-item");
+        tile.type = "button";
+        const img = make("img");
+        img.src = src;
+        img.alt = item.caption || "изображение";
+        img.loading = "lazy";
+        tile.appendChild(img);
+        if (item.caption) tile.appendChild(make("span", "site-gallery-cap", item.caption));
+        tile.addEventListener("click", function () {
+          openImage(src, item.caption || "");
+        });
+        grid.appendChild(tile);
+      });
+      sec.appendChild(grid);
+      return sec;
+    }
+
+    if (block.type === "contacts") {
+      const list = make("div", "site-contacts");
+      (Array.isArray(block.items) ? block.items : []).forEach(function (item) {
+        if (!item) return;
+        const hasUrl = !!(item.url && safeUrl(item.url));
+        const row = make(hasUrl ? "a" : "div", "site-contact-row" + (hasUrl ? " is-link" : ""));
+        if (hasUrl) applySiteLink(row, item.url, body);
+        if (item.label) row.appendChild(make("span", "site-contact-label", item.label));
+        row.appendChild(make("span", "site-contact-val", item.value || item.url || ""));
+        list.appendChild(row);
+      });
+      sec.appendChild(list);
+      return sec;
+    }
+
+    return sec;
+  }
 
   function renderPage(body, cfg) {
     const page = (cfg && cfg.page) || {};
-    const app = make("div", "app-page");
 
-    if (page.title) app.appendChild(make("h2", "content-heading", page.title));
-    app.appendChild(contentBlock(page, true));
+    if (page.mode !== "blocks") {
+      const app = make("div", "app-page");
+      if (page.title) app.appendChild(make("h2", "content-heading", page.title));
+      app.appendChild(contentBlock(page, true));
+      body.appendChild(app);
+      return;
+    }
 
+    const app = make("div", "app-page app-site");
+    const maxW = Math.min(1200, Math.max(520, parseInt(page.maxWidth, 10) || 860));
+    app.style.setProperty("--site-max-width", maxW + "px");
+
+    const nav = page.nav && typeof page.nav === "object" ? page.nav : null;
+    if (nav && nav.enabled) {
+      const header = make("header", "site-nav");
+      const inner = make("div", "site-nav-inner");
+      inner.appendChild(make("div", "site-nav-brand", nav.brand || (DATA.meta && DATA.meta.name) || page.title || ""));
+
+      const links = make("nav", "site-nav-links");
+      links.setAttribute("aria-label", "навигация по странице");
+      (Array.isArray(nav.items) ? nav.items : []).forEach(function (item) {
+        if (!item || !item.label) return;
+        const a = make("a", "site-nav-link", item.label);
+        const anchor = String(item.anchor || "").replace(/^#/, "");
+        applySiteLink(a, "#" + anchor, body);
+        links.appendChild(a);
+      });
+      inner.appendChild(links);
+      header.appendChild(inner);
+      app.appendChild(header);
+    }
+
+    const lightbox = make("div", "lightbox site-lightbox");
+    lightbox.hidden = true;
+    lightbox.setAttribute("role", "dialog");
+    lightbox.setAttribute("aria-modal", "true");
+    const lbFrame = make("div", "lightbox-frame");
+    const lbImg = make("img", "lightbox-image");
+    const lbBar = make("div", "lightbox-bar");
+    const lbCap = make("span", "lightbox-title");
+    const lbClose = make("button", "lightbox-close", "закрыть");
+    lbClose.type = "button";
+    lbBar.appendChild(lbCap);
+    lbBar.appendChild(lbClose);
+    lbFrame.appendChild(lbImg);
+    lbFrame.appendChild(lbBar);
+    lightbox.appendChild(lbFrame);
+
+    function openImage(src, cap) {
+      lbImg.src = src;
+      lbImg.alt = cap || "изображение";
+      lbCap.textContent = cap || "";
+      lightbox.hidden = false;
+    }
+
+    function closeImage() {
+      lightbox.hidden = true;
+    }
+
+    lbClose.addEventListener("click", closeImage);
+    lightbox.addEventListener("click", function (ev) {
+      if (ev.target === lightbox) closeImage();
+    });
+    function onKey(ev) {
+      if (!lightbox.hidden && ev.key === "Escape") closeImage();
+    }
+    document.addEventListener("keydown", onKey);
+
+    const blocksWrap = make("div", "site-blocks");
+    const blocks = Array.isArray(page.blocks) ? page.blocks : [];
+    if (!blocks.length) {
+      blocksWrap.appendChild(make("p", "empty-note", "страница пока пустая — добавь блоки в конструкторе."));
+    } else {
+      blocks.forEach(function (block) {
+        const node = renderSiteBlock(block, body, openImage);
+        if (node) blocksWrap.appendChild(node);
+      });
+    }
+
+    app.appendChild(blocksWrap);
+    app.appendChild(lightbox);
     body.appendChild(app);
+
+    return {
+      onHide: closeImage,
+      onDestroy: function () {
+        closeImage();
+        document.removeEventListener("keydown", onKey);
+      }
+    };
   }
 
   /* ==========================================================

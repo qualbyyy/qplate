@@ -1480,3 +1480,113 @@ body[data-style="material"] .ed-save-list {
   background: color-mix(in srgb, var(--surface-paper) 82%, var(--accent) 18%);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
+
+/* ------------------------------------------------------------
+   Редактор блоков и полноэкранный предпросмотр
+   ------------------------------------------------------------ */
+
+.ed-blocks-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.ed-block-subcard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+}
+
+.ed-block-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px dashed var(--border);
+  background: var(--surface-soft);
+}
+
+.ed-block-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ed-block-add-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-dark);
+}
+
+.ed-preview-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  background: rgba(15, 14, 18, 0.86);
+  backdrop-filter: blur(8px);
+}
+
+.ed-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-dark);
+  background: var(--surface-paper);
+  flex-wrap: wrap;
+}
+
+.ed-preview-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ed-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ed-preview-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0;
+  overflow: auto;
+}
+
+.ed-preview-stage.is-mobile {
+  align-items: center;
+  padding: 20px;
+}
+
+.ed-preview-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--surface-paper);
+}
+
+.ed-preview-frame.is-mobile {
+  width: 390px;
+  height: min(844px, calc(100vh - 96px));
+  border-radius: 22px;
+  border: 2px solid var(--border-dark);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}

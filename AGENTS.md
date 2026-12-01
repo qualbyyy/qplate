@@ -20,10 +20,10 @@
 | shell.js | окна, док, тема, настройки, `window.WindowManager` |
 | shell.css | каркас, док, окна, тема |
 | apps.css | содержимое окон |
-| editor.css / editor.js | конструктор (в готовый сайт не попадает) |
+| editor.css / editor/ / editor.js | конструктор (в готовый сайт не попадает) |
 
-Порядок подключения: data.js → apps.js → shell.js → editor.js.
-`editor.js` добавляет отрисовщик `editor` в тот же реестр.
+Порядок подключения: `data.js` → `apps.js` → `shell.js` → модули `editor/` (`core.js`, `storage.js`, `blocks.js`, `presets.js`, `tabs.js`, `preview.js`, `export.js`) → `editor.js`.
+`editor.js` добавляет отрисовщик `editor` в тот же реестр через общий namespace `window.QPLATE_EDITOR`.
 
 ## Как устроено
 
@@ -39,9 +39,14 @@
 
 - `meta` — название сайта, имя пользователя, подпись.
 - `icons` — svg-строки по ключам.
-- `windows` — `{ id, type, title, label, iconKey, width, open?, pinned? }`.
+- `windows` — `{ id, type, title, label, iconKey, width, open?, pinned?, frameless? }`.
   Порядок = порядок иконок в доке. `pinned: true` делает окно главным:
   в готовом сайте остаётся только оно, без дока и управления.
+  `frameless: true` (при `pinned: true`) скрывает шапку и рамку окна —
+  страница отображается на весь экран поверх обоев как обычный сайт.
+- `page` (у окна `type: "page"`) — `{ title, mode, text, html, links }` или для блочной страницы:
+  `mode: "blocks"`, `maxWidth`, `nav: { enabled, brand, items: [{ label, anchor }] }`,
+  `blocks` (`hero`, `cards`, `links`, `text`, `gallery`, `contacts`).
 - `notes` — `{ date, title, mode, text, html, links }`.
 - `pdf` — `{ title, pages: [{ title, mode, text, html, links }] }`.
 - `browser.tabs` — `{ id, title, url, heading, mode, text, html, links }`.
@@ -66,24 +71,27 @@
 
 ### Оформление, док и главное окно
 
-- `style` — `desktop` | `win98` | `aero` | `hypr` | `glass`. Меняет только CSS
+- `style` — `desktop` | `material` | `win98` | `aero` | `hypr` | `glass`. Меняет только CSS
   через `body[data-style]`; ключевой цвет не трогает. `glass` включает Liquid Glass
-  (iOS/macOS 26) с преломлением света через SVG-фильтр `feDisplacementMap`.
+  (iOS/macOS 26) с полупрозрачными окнами и сильным размытием фона (`backdrop-filter`).
 - `dockmode` — `float` | `iphone`, `docksize` — 28–64.
   Выставляются как `body[data-dockmode]` и `--dock-size`.
+- `stage` (вкл/выкл) и `stageplace` (`left` | `right`) включают Stage Manager — полосу живых миниатюр свёрнутых окон у края экрана (`body[data-stage]`).
 - `pinned` включает режим одного окна только когда в `DATA.windows`
   нет окна `type: "editor"`. Так исходник остаётся редактируемым.
 - В готовом сайте главное окно нельзя закрыть, свернуть, тянуть и
-  менять размер; док и панель хоткеев скрыты.
+  менять размер; док и панель хоткеев скрыты. При `frameless: true`
+  дополнительно скрываются заголовок и рамка окна (`body.is-frameless`).
 - В `hypr` хоткеи работают независимо от раскладки: `alt+1…9` открывают
   окна по порядку `DATA.windows`, `alt+q` закрывает, `alt+m` сворачивает,
   `alt+f` разворачивает на весь экран. При закрытии/сворачивании фокус
   автоматически переходит на следующее открытое окно. В полях ввода хоткеи не срабатывают.
 
-### Два режима содержимого
+### Режимы содержимого
 
 `mode: "text"` — показываются абзацы из `text` и список `links`.
 `mode: "html"` — показывается `html` как есть.
+`mode: "blocks"` (для `type: "page"`) — рендерит навигацию `nav` и массив секций `blocks` (`hero`, `cards`, `links`, `text`, `gallery`, `contacts`).
 Старые записи без `mode` считаются html, если есть `html`
 (заметки — текст из `body`).
 
@@ -108,15 +116,20 @@
 
 ## Конструктор
 
-- Черновик: `localStorage` ключ `desktop-project-v1`.
+- Черновик: `IndexedDB` база `qplate-editor-v1` (objectStore `drafts`, ключ `"current"`),
+  с автоматической одноразовой миграцией из `localStorage["desktop-project-v1"]` и фолбэком.
 - «применить» → меняет поля `DATA` и вызывает `WindowManager.sync()`.
+- «предпросмотр» → открывает полноэкранный `iframe`-оверлей без окна `editor`
+  (включая `is-kiosk` / `is-frameless`) и с переключателем `ПК` / `телефон · 390px`.
+  Внутри `iframe` задаётся `window.__QPLATE_PREVIEW__ = true`, чтобы `shell.js`
+  игнорировал `localStorage` редактора и показывал чистое состояние сайта.
 - `WindowManager.sync()` пересобирает окна и док из `DATA.windows`.
 - `WindowManager.remove(id)` удаляет окно, `refresh(id)` перерисовывает.
-- Экспорт фильтрует окно с `type: "editor"`.
-- «сохранить сайт в папку» пишет index.html, data.js, css/js, README.md,
-  project.json через File System Access API (Chrome/Edge/Opera).
-- Без этого API — скачивание data.js и project.json.
-- Файлы исходников читаются через `fetch`, поэтому нужен сервер.
+- Экспорт фильтрует окно с `type: "editor"` и не включает `editor/` в готовый сайт.
+- «сохранить сайт» пишет `index.html`, `data.js`, `css/js`, `README.md`, `project.json`,
+  `.github/workflows/deploy.yml` и локальные файлы из `assets/` в папку через
+  File System Access API (Chrome/Edge/Opera) или собирает `site.zip` (работает везде).
+- Файлы исходников читаются через `fetch`, поэтому для экспорта нужен сервер.
 
 Вкладки: проект, заметки, документы, браузер, файлы, фото, музыка,
 настройки, терминал, приложения, гайд.
@@ -156,7 +169,6 @@
 
 - Не заменять объект `DATA`, только его поля: отрисовщики держат ссылку.
 - После изменения `DATA` вызывать `WindowManager.sync()`.
-- Держать `.bak` копию до правки.
 - Не добавлять библиотеки и сборку без явной просьбы.
 - Не оставлять заглушек `// TODO` в рабочем коде.
 - Не удалять рабочие отрисовщики и команды.
@@ -165,9 +177,8 @@
 
 - Плеер музыки играет mp3 из конструктора; без файла показывает только прогресс.
 - Картинки из конструктора хранятся как data-url (сжимаются до 1400 px).
-- Аудио и pdf из конструктора хранятся как data-url; большой файл может
-  не поместиться в localStorage. Конструктор предупреждает после ~2 МБ.
+- Аудио и pdf из конструктора хранятся как data-url в `IndexedDB`-черновике;
+  конструктор предупреждает после ~15 МБ о весе итогового сайта.
 - PDF из окна «файлы» показывает встроенный просмотрщик браузера;
   окно «документ» по-прежнему листает страницы из `data.pdf`.
-- Лимит localStorage может закончиться на очень больших фото.
-- Позиции окон хранятся в localStorage, если включён пункт «запоминать окна».
+- Позиции окон хранятся в `localStorage`, если включён пункт «сохранять состояние».
